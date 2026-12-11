@@ -1,0 +1,371 @@
+import React, { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { base44, getErrorMessage } from '@/api/base44Client';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
+import {
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  ShoppingBag, Truck, Clock, MapPin, Phone, RefreshCw, CheckCircle2,
+} from 'lucide-react';
+import { toast } from 'sonner';
+
+/**
+ * The operations desk for concierge pickups.
+ *
+ * Two columns because there are exactly two things a person does here: buy
+ * the order from the store, then release it to drivers once the store says
+ * it is packed. Anything else belongs on the order screen.
+ */
+
+const money = (amount, currency) => {
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || 'USD' })
+      .format(Number(amount) || 0);
+  } catch {
+    return `${currency || ''} ${Number(amount || 0).toFixed(2)}`;
+  }
+};
+
+const timeOnly = (iso) =>
+  iso ? new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : null;
+
+function windowLabel(order) {
+  const from = timeOnly(order.deliveryWindowStart);
+  const to = timeOnly(order.deliveryWindowEnd);
+  return from && to ? `${from} - ${to}` : 'No window set';
+}
+
+/** Minutes left in the promised window, so a slipping order is obvious. */
+function windowPressure(order) {
+  if (!order.deliveryWindowEnd) return null;
+  const minutes = Math.round((new Date(order.deliveryWindowEnd) - new Date()) / 60000);
+  if (minutes < 0) return { text: `${Math.abs(minutes)} min late`, tone: 'late' };
+  if (minutes <= 45) return { text: `${minutes} min left`, tone: 'tight' };
+  return { text: `${minutes} min left`, tone: 'ok' };
+}
+
+function OrderCard({ order, children }) {
+  const pressure = windowPressure(order);
+  return (
+    <div className="rounded-xl border bg-white p-4 shadow-sm dark:bg-slate-900">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="font-semibold">{order.orderNumber}</p>
+          <p className="text-xs text-slate-500">{order.storeName || 'Unknown store'}</p>
+        </div>
+        <div className="text-right">
+          <p className="font-semibold">{money(order.totalAmount, order.currency)}</p>
+          <p className="text-xs text-slate-500">
+            {order.items?.length || 0} item{order.items?.length === 1 ? '' : 's'}
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+        <Badge variant="secondary" className="gap-1">
+          <Clock className="h-3 w-3" />
+          {windowLabel(order)}
+        </Badge>
+        {pressure && (
+          <Badge
+            className={
+              pressure.tone === 'late'
+                ? 'bg-red-600 hover:bg-red-600'
+                : pressure.tone === 'tight'
+                  ? 'bg-amber-500 hover:bg-amber-500'
+                  : 'bg-emerald-600 hover:bg-emerald-600'
+            }
+          >
+            {pressure.text}
+          </Badge>
+        )}
+        {order.storeZipCode && (
+          <Badge variant="outline" className="gap-1">
+            <MapPin className="h-3 w-3" />
+            {order.storeZipCode}
+          </Badge>
+        )}
+      </div>
+
+      {order.customerName && (
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
+          <Phone className="h-3 w-3" />
+          {order.customerName}
+          {order.customerPhone ? ` - ${order.customerPhone}` : ''}
+        </p>
+      )}
+
+      {order.deliveryAddress && (
+        <p className="mt-1 text-xs text-slate-500">{order.deliveryAddress}</p>
+      )}
+
+      {Array.isArray(order.items) && order.items.length > 0 && (
+        <ul className="mt-3 space-y-0.5 border-t pt-3 text-xs text-slate-600 dark:text-slate-400">
+          {order.items.slice(0, 6).map((it, i) => (
+            <li key={i} className="flex justify-between gap-3">
+              <span className="truncate">{it.quantity} x {it.productName}</span>
+              <span className="shrink-0">{money(it.itemTotal, order.currency)}</span>
+            </li>
+          ))}
+          {order.items.length > 6 && (
+            <li className="text-slate-400">and {order.items.length - 6} more</li>
+          )}
+        </ul>
+      )}
+
+      <div className="mt-4">{children}</div>
+    </div>
+  );
+}
+
+export default function Concierge() {
+  const queryClient = useQueryClient();
+  const [ordering, setOrdering] = useState(null);
+
+  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
+    queryKey: ['concierge-queue'],
+    queryFn: () => base44.entities.Concierge.queue(),
+    // An operations queue that is a minute stale sends a driver to a store
+    // that has not packed anything, so it refreshes on its own.
+    refetchInterval: 30_000,
+  });
+
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['concierge-queue'] });
+
+  const markOrdered = useMutation({
+    mutationFn: ({ id, ...payload }) => base44.entities.Concierge.markOrdered(id, payload),
+    onSuccess: () => { setOrdering(null); invalidate(); toast.success('Pickup details saved'); },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  const markReady = useMutation({
+    mutationFn: (id) => base44.entities.Concierge.markReady(id),
+    onSuccess: (res) => {
+      invalidate();
+      toast.success(
+        `Released to drivers in ${res?.order?.storeZipCode || 'the area'}`,
+      );
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  const orders = data?.orders ?? [];
+  const toBuy = orders.filter((o) => o.status === 'pending_concierge');
+  const awaitingPrep = orders.filter((o) => o.status === 'ordered_awaiting_prep');
+
+  if (isError) {
+    return (
+      <div className="p-6">
+        <Card>
+          <CardContent className="flex flex-col items-start gap-3 p-6">
+            <p className="font-medium">Could not load the concierge queue.</p>
+            <p className="text-sm text-slate-500">{getErrorMessage(error)}</p>
+            <Button onClick={() => refetch()}>Try again</Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Concierge queue</h1>
+          <p className="text-sm text-slate-500">
+            Orders we buy from the store ourselves. Nothing here is visible to a driver
+            until you release it.
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+          <RefreshCw className={`mr-1.5 h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
+          Refresh
+        </Button>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* ── Step 1: buy it ──────────────────────────────────────── */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <ShoppingBag className="h-4 w-4" />
+              Place with the store
+              <Badge variant="secondary">{toBuy.length}</Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {isLoading ? (
+              <div className="h-24 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />
+            ) : toBuy.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-500">
+                Nothing waiting to be bought.
+              </p>
+            ) : (
+              toBuy.map((o) => (
+                <OrderCard key={o.id} order={o}>
+                  <Button className="w-full" onClick={() => setOrdering(o)}>
+                    I placed this order
+                  </Button>
+                </OrderCard>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        {/* ── Step 2: release it ──────────────────────────────────── */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Truck className="h-4 w-4" />
+              Waiting on the store
+              <Badge variant="secondary">{awaitingPrep.length}</Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {isLoading ? (
+              <div className="h-24 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />
+            ) : awaitingPrep.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-500">
+                Nothing waiting to be packed.
+              </p>
+            ) : (
+              awaitingPrep.map((o) => (
+                <OrderCard key={o.id} order={o}>
+                  <div className="mb-3 rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-800">
+                    <p>
+                      <span className="text-slate-500">Confirmation</span>{' '}
+                      <span className="font-mono font-semibold">
+                        {o.conciergeConfirmationCode || 'not set'}
+                      </span>
+                    </p>
+                    <p className="mt-1">
+                      <span className="text-slate-500">Under the name</span>{' '}
+                      <span className="font-semibold">{o.conciergePickupName || 'not set'}</span>
+                    </p>
+                    {o.conciergePickupInstructions && (
+                      <p className="mt-1 text-slate-500">{o.conciergePickupInstructions}</p>
+                    )}
+                  </div>
+                  <Button
+                    className="w-full"
+                    onClick={() => markReady.mutate(o.id)}
+                    disabled={markReady.isPending}
+                  >
+                    <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                    Order ready for pickup
+                  </Button>
+                  <p className="mt-2 text-center text-[11px] text-slate-500">
+                    Opens the job to drivers near {o.storeZipCode || 'the store'}.
+                  </p>
+                </OrderCard>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <PickupDetailsDialog
+        order={ordering}
+        busy={markOrdered.isPending}
+        onClose={() => setOrdering(null)}
+        onSubmit={(values) => markOrdered.mutate({ id: ordering.id, ...values })}
+      />
+    </div>
+  );
+}
+
+function PickupDetailsDialog({ order, busy, onClose, onSubmit }) {
+  const [form, setForm] = useState({});
+
+  // Seeded each time it opens, so reopening on another order never shows the
+  // previous one's confirmation number.
+  React.useEffect(() => {
+    if (order) {
+      setForm({
+        confirmationCode: '',
+        pickupName: '',
+        pickupInstructions: '',
+        storeZipCode: order.storeZipCode || '',
+        storeAddress: order.storeAddress || '',
+      });
+    }
+  }, [order]);
+
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+
+  const submit = () => {
+    if (!form.confirmationCode?.trim()) {
+      return toast.error('The store confirmation number is what the driver quotes at the counter');
+    }
+    if (!form.pickupName?.trim()) return toast.error('Enter the name the order is under');
+    if (!form.storeZipCode?.trim()) {
+      return toast.error('The store zip decides which drivers see the job');
+    }
+    onSubmit(form);
+  };
+
+  return (
+    <Dialog open={!!order} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Pickup details for {order?.orderNumber}</DialogTitle>
+        </DialogHeader>
+
+        <p className="text-sm text-slate-500">
+          Enter what the store gave you when you placed the order. The driver reads
+          these at the counter, so a typo here sends them away empty handed.
+        </p>
+
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="conf">Store confirmation number</Label>
+            <Input id="conf" value={form.confirmationCode || ''} className="font-mono"
+              onChange={(e) => set({ confirmationCode: e.target.value })} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="pname">Pickup name</Label>
+            <Input id="pname" value={form.pickupName || ''} placeholder="VeloDash - Solomon"
+              onChange={(e) => set({ pickupName: e.target.value })} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="pins">Pickup instructions (optional)</Label>
+            <Textarea id="pins" rows={2} value={form.pickupInstructions || ''}
+              placeholder="Curbside bay 4, or inside at the pickup shelf"
+              onChange={(e) => set({ pickupInstructions: e.target.value })} />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="zip">Store zip code</Label>
+              <Input id="zip" value={form.storeZipCode || ''} placeholder="32810"
+                onChange={(e) => set({ storeZipCode: e.target.value })} />
+              <p className="text-xs text-slate-500">
+                Drivers in this zip get the job first.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="saddr">Store address</Label>
+              <Input id="saddr" value={form.storeAddress || ''}
+                onChange={(e) => set({ storeAddress: e.target.value })} />
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={submit} disabled={busy}>
+            {busy ? 'Saving...' : 'Save and wait for the store'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

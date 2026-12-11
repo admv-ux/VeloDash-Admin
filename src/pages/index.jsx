@@ -28,6 +28,7 @@ import Leaderboard from './Leaderboard';
 import SupabaseExplorer from './SupabaseExplorer';
 import LiveMap from './LiveMap';
 import Appearance from './Appearance';
+import Concierge from './Concierge';
 
 import { BrowserRouter as Router, Route, Routes, useLocation, Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '@/AuthContext';
@@ -44,7 +45,7 @@ function _getCurrentPage(url) {
         urlLastPart = urlLastPart.split('?')[0];
     }
     // Handle the camelCase matching for navigation highlight
-    const pages = ['Analytics', 'AuditLogs', 'Dashboard', 'Users', 'Earnings', 'Payouts', 'Products', 'Notifications', 'Campaigns', 'Shop', 'Orders', 'Settings', 'FeeStructure', 'RideSimulator', 'SupportTickets', 'Zones', 'Waitlist', 'Team', 'Wallets', 'Transactions', 'GatewayPayments', 'Services', 'Leaderboard', 'SupabaseExplorer', 'Appearance'];
+    const pages = ['Analytics', 'AuditLogs', 'Dashboard', 'Users', 'Earnings', 'Payouts', 'Products', 'Notifications', 'Campaigns', 'Shop', 'Orders', 'Settings', 'FeeStructure', 'RideSimulator', 'SupportTickets', 'Zones', 'Waitlist', 'Team', 'Wallets', 'Transactions', 'GatewayPayments', 'Services', 'Leaderboard', 'SupabaseExplorer', 'Appearance', 'Concierge'];
 
     const found = pages.find(p => p.toLowerCase() === urlLastPart.toLowerCase());
     return found || 'Dashboard';
@@ -108,6 +109,7 @@ export default function Pages() {
                 <Route path="/orders" element={<Orders />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/appearance" element={<Appearance />} />
+                <Route path="/concierge" element={<Concierge />} />
                 <Route path="/payouts" element={<Payouts />} />
                 <Route path="/wallets" element={<Wallets />} />
                 <Route path="/transactions" element={<Transactions />} />

@@ -22,6 +22,7 @@ import {
   Map,
   Settings,
   Palette,
+  ConciergeBell,
   Bell,
   BarChart3,
   Shield,
@@ -61,6 +62,7 @@ const navigation = [
   { name: 'Products', href: 'Products', icon: Tags },
   { name: 'Services', href: 'Services', icon: Briefcase },
   { name: 'Orders & Rides', href: 'Orders', icon: Package },
+  { name: 'Concierge Queue', href: 'Concierge', icon: ConciergeBell },
   {
     name: 'Finances',
     href: 'Wallets', // Default to wallets for now

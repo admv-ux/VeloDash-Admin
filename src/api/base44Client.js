@@ -325,6 +325,23 @@ export const base44 = {
         return response.data;
       },
     },
+    // Concierge pickup: orders from stores we buy from rather than stores
+    // that sell through us. The desk buys the order, logs what the store gave
+    // us, then releases the job to drivers once it is packed.
+    Concierge: {
+      async queue() {
+        const response = await client.get('/admin/concierge/queue');
+        return response.data;
+      },
+      async markOrdered(id, data) {
+        const response = await client.post(`/admin/concierge/orders/${id}/ordered`, data);
+        return response.data;
+      },
+      async markReady(id) {
+        const response = await client.post(`/admin/concierge/orders/${id}/ready`);
+        return response.data;
+      },
+    },
     // Seasonal themes and maintenance mode for the storefront and the app.
     // One read returns the global settings, every season, whichever season is
     // live right now, and the valid values for each dropdown.

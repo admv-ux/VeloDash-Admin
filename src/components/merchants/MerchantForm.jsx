@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { base44 } from '@/api/base44Client';
+import { base44, getErrorMessage } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -29,6 +29,12 @@ export default function MerchantForm({ merchant, onClose, onManageCategories }) 
     commission_rate: merchant?.commission_rate || 15,
     description: merchant?.description || '',
     cover_image_url: merchant?.logo_url || merchant?.cover_image_url || '',
+    // Fulfilment. Only an admin may set these: a store cannot declare
+    // itself one we buy from on its behalf.
+    fulfillment_type: merchant?.fulfillmentType || 'merchant_direct',
+    store_zip_code: merchant?.storeZipCode || '',
+    store_pickup_address: merchant?.storePickupAddress || '',
+    concierge_prep_minutes: merchant?.conciergePrepMinutes ?? 90,
   });
 
   const { data: categories = [], isLoading: isLoadingCategories } = useQuery({
@@ -56,6 +62,10 @@ export default function MerchantForm({ merchant, onClose, onManageCategories }) 
           coverImageUrl: data.cover_image_url,
           category: data.category,
           address: data.address,
+          fulfillmentType: data.fulfillment_type,
+          storeZipCode: data.store_zip_code?.trim() || null,
+          storePickupAddress: data.store_pickup_address?.trim() || null,
+          conciergePrepMinutes: Number(data.concierge_prep_minutes),
         });
       }
       return base44.entities.Merchant.create({
@@ -77,7 +87,7 @@ export default function MerchantForm({ merchant, onClose, onManageCategories }) 
       onClose();
     },
     onError: (err) => {
-      toast.error('Failed to save merchant');
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -190,6 +200,71 @@ export default function MerchantForm({ merchant, onClose, onManageCategories }) 
             />
           </div>
         </div>
+
+        {/*
+          Fulfilment only applies to an existing store: creating one goes
+          through a different payload that has no place for it.
+        */}
+        {merchant && (
+          <div className="rounded-lg border p-4 space-y-4">
+            <div>
+              <Label htmlFor="fulfillment_type">Fulfilment</Label>
+              <select
+                id="fulfillment_type"
+                value={formData.fulfillment_type}
+                onChange={(e) => setFormData({ ...formData, fulfillment_type: e.target.value })}
+                className="mt-1.5 h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+              >
+                <option value="merchant_direct">Merchant direct: the store sells through us</option>
+                <option value="concierge_pickup">Concierge pickup: we buy from the store</option>
+              </select>
+              <p className="mt-1 text-xs text-slate-500">
+                Concierge orders skip the merchant queue entirely and land on the
+                Concierge Queue screen instead.
+              </p>
+            </div>
+
+            {formData.fulfillment_type === 'concierge_pickup' && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="store_zip_code">Store zip code</Label>
+                  <Input
+                    id="store_zip_code"
+                    value={formData.store_zip_code}
+                    placeholder="32810"
+                    onChange={(e) => setFormData({ ...formData, store_zip_code: e.target.value })}
+                  />
+                  <p className="text-xs text-slate-500">
+                    Required. Drivers in this zip get the job first.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="concierge_prep_minutes">Usual prep time (minutes)</Label>
+                  <Input
+                    id="concierge_prep_minutes"
+                    type="number"
+                    min="0"
+                    max="1440"
+                    value={formData.concierge_prep_minutes}
+                    onChange={(e) => setFormData({ ...formData, concierge_prep_minutes: e.target.value })}
+                  />
+                  <p className="text-xs text-slate-500">
+                    The earliest delivery window we will offer is this far ahead.
+                  </p>
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="store_pickup_address">Pickup address</Label>
+                  <Input
+                    id="store_pickup_address"
+                    value={formData.store_pickup_address}
+                    placeholder="Where the driver actually goes, if it differs"
+                    onChange={(e) => setFormData({ ...formData, store_pickup_address: e.target.value })}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="space-y-2">
           <Label htmlFor="description">Description (No phone numbers allowed)</Label>
