@@ -341,6 +341,10 @@ export const base44 = {
         const response = await client.post(`/admin/concierge/orders/${id}/ready`);
         return response.data;
       },
+      async importCatalogue(payload) {
+        const response = await client.post('/admin/concierge/import', payload);
+        return response.data;
+      },
     },
     // Seasonal themes and maintenance mode for the storefront and the app.
     // One read returns the global settings, every season, whichever season is

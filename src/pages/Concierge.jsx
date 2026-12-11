@@ -14,6 +14,7 @@ import {
   ShoppingBag, Truck, Clock, MapPin, Phone, RefreshCw, CheckCircle2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import CatalogueImport from '@/components/merchants/CatalogueImport';
 
 /**
  * The operations desk for concierge pickups.
@@ -269,6 +270,8 @@ export default function Concierge() {
           </CardContent>
         </Card>
       </div>
+
+      <CatalogueImport />
 
       <PickupDetailsDialog
         order={ordering}
