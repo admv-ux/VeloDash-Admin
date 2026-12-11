@@ -325,6 +325,35 @@ export const base44 = {
         return response.data;
       },
     },
+    // Seasonal themes and maintenance mode for the storefront and the app.
+    // One read returns the global settings, every season, whichever season is
+    // live right now, and the valid values for each dropdown.
+    Appearance: {
+      async get() {
+        const response = await client.get('/admin/appearance');
+        return response.data;
+      },
+      async update(data) {
+        const response = await client.put('/admin/appearance', data);
+        return response.data;
+      },
+      async createSeason(data) {
+        const response = await client.post('/admin/appearance/seasons', data);
+        return response.data;
+      },
+      async updateSeason(id, data) {
+        const response = await client.put(`/admin/appearance/seasons/${id}`, data);
+        return response.data;
+      },
+      async deleteSeason(id) {
+        const response = await client.delete(`/admin/appearance/seasons/${id}`);
+        return response.data;
+      },
+      async seedDefaults() {
+        const response = await client.post('/admin/appearance/seed');
+        return response.data;
+      },
+    },
     PlatformSettings: {
       async list() {
         const response = await client.get('/admin/settings');
