@@ -97,6 +97,20 @@ export const base44 = {
         const response = await client.get('/admin/shop/status');
         return response.data;
       },
+      /** What the storefront sitemap currently holds, and where it is served. */
+      async sitemap() {
+        const response = await client.get('/admin/shop/sitemap');
+        return response.data;
+      },
+      /**
+       * Drop the cached sitemap and build it again. Needed after an import or
+       * a reprice: crawlers are served a cached file, so new products would
+       * otherwise wait out the cache before being advertised.
+       */
+      async rebuildSitemap() {
+        const response = await client.post('/admin/shop/sitemap/rebuild');
+        return response.data;
+      },
       async orderSummary() {
         const response = await client.get('/admin/shop/orders/summary');
         return response.data;

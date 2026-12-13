@@ -12,6 +12,7 @@ import DataTable from '@/components/shared/DataTable';
 import StatusBadge from '@/components/shared/StatusBadge';
 import {
   Package, ShoppingBag, Store, DollarSign, Clock, Truck, AlertTriangle, RefreshCw, Send, Search,
+  Globe, ExternalLink,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
@@ -433,6 +434,111 @@ function PricingPolicy({ onRepriced }) {
   );
 }
 
+/**
+ * Everything the shop needs a search engine to know.
+ *
+ * The storefront is a single-page app, so a crawler walking shopvelodash.com
+ * finds exactly one page unless it is handed the list. The sitemap is that
+ * list, built from the live catalogue and cached for ten minutes, which is
+ * why there is a rebuild button: after an import or a reprice the new
+ * products should be advertised now, not when the cache happens to expire.
+ */
+function SearchTraffic() {
+  const qc = useQueryClient();
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['shop-sitemap'],
+    queryFn: () => base44.entities.Shop.sitemap(),
+  });
+
+  const rebuild = useMutation({
+    mutationFn: () => base44.entities.Shop.rebuildSitemap(),
+    onSuccess: (r) => {
+      toast.success(`Sitemap rebuilt with ${(r?.urls ?? 0).toLocaleString()} URLs`);
+      qc.invalidateQueries({ queryKey: ['shop-sitemap'] });
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  if (isError) {
+    return (
+      <Card className="p-4">
+        <p className="text-sm text-slate-600">Could not read the sitemap.</p>
+        <Button size="sm" variant="outline" className="mt-3" onClick={() => refetch()}>Try again</Button>
+      </Card>
+    );
+  }
+
+  const n = (v) => (isLoading ? '...' : Number(v || 0).toLocaleString());
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Stat icon={Globe} label="URLs in the sitemap" value={n(data?.urls)} tone="text-emerald-500" />
+        <Stat icon={Package} label="Products listed" value={n(data?.products)} tone="text-violet-500" />
+        <Stat icon={Store} label="Categories listed" value={n(data?.categories)} tone="text-sky-500" />
+        <Stat
+          icon={Clock}
+          label="Built"
+          value={data?.builtAt ? format(new Date(data.builtAt), 'HH:mm') : 'Not yet'}
+          tone="text-amber-500"
+        />
+      </div>
+
+      <Card className="p-4">
+        <p className="text-sm font-semibold text-slate-900">Sitemap and robots</p>
+        <p className="text-xs text-slate-500 mt-1">
+          Both are served from shopvelodash.com itself. That is not cosmetic: a Sitemap line in
+          robots.txt is only honoured for a file on the same host as the robots.txt naming it.
+        </p>
+        <div className="flex flex-wrap items-center gap-3 mt-4">
+          {/* Rendered only once the URLs are known: disabled has no meaning on a link. */}
+          {[
+            ['Open the sitemap', data?.sitemapUrl],
+            ['Open robots.txt', data?.robotsUrl],
+          ]
+            .filter(([, href]) => href)
+            .map(([label, href]) => (
+              <Button key={label} size="sm" variant="outline" asChild>
+                <a href={href} target="_blank" rel="noreferrer">
+                  <ExternalLink className="w-4 h-4 mr-2" />
+                  {label}
+                </a>
+              </Button>
+            ))}
+          <Button size="sm" disabled={rebuild.isPending} onClick={() => rebuild.mutate()}>
+            <RefreshCw className={`w-4 h-4 mr-2 ${rebuild.isPending ? 'animate-spin' : ''}`} />
+            {rebuild.isPending ? 'Rebuilding' : 'Rebuild now'}
+          </Button>
+        </div>
+        <p className="text-xs text-slate-400 mt-3">
+          Rebuild after importing a catalogue or repricing. Otherwise crawlers are served the cached
+          file for up to {Math.round((data?.cacheTtlSeconds || 600) / 60)} minutes.
+        </p>
+      </Card>
+
+      <Card className="p-4">
+        <p className="text-sm font-semibold text-slate-900">What still needs doing by hand</p>
+        <p className="text-xs text-slate-500 mt-1">
+          The shop cannot do these for itself. Each one needs an account we own and a human to sign in.
+        </p>
+        <ol className="mt-3 space-y-2 text-xs text-slate-600 list-decimal list-inside">
+          <li>
+            Verify shopvelodash.com in Google Search Console, then submit <code>/sitemap.xml</code>.
+            Google stopped accepting sitemap pings in 2023, so this is the only way in.
+          </li>
+          <li>Do the same in Bing Webmaster Tools, which also feeds DuckDuckGo and ChatGPT search.</li>
+          <li>Set up a Google Merchant Center feed so products can appear in Shopping results.</li>
+          <li>
+            Links in: a Google Business Profile, the company LinkedIn and X pages, and a listing on
+            Trustpilot. Those are the four that cost nothing and are ours to create.
+          </li>
+          <li>Link shopvelodash.com from velocouriersvc.com, and from the app store listings.</li>
+        </ol>
+      </Card>
+    </div>
+  );
+}
+
 function Products() {
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
@@ -774,10 +880,12 @@ export default function Shop() {
           <TabsTrigger value="orders"><ShoppingBag className="w-4 h-4 mr-2" />Orders</TabsTrigger>
           <TabsTrigger value="products"><Package className="w-4 h-4 mr-2" />Catalogue</TabsTrigger>
           <TabsTrigger value="applications"><Store className="w-4 h-4 mr-2" />Merchant applications</TabsTrigger>
+          <TabsTrigger value="seo"><Globe className="w-4 h-4 mr-2" />Search traffic</TabsTrigger>
         </TabsList>
         <TabsContent value="orders" className="mt-4"><Orders /></TabsContent>
         <TabsContent value="products" className="mt-4"><Products /></TabsContent>
         <TabsContent value="applications" className="mt-4"><Applications /></TabsContent>
+        <TabsContent value="seo" className="mt-4"><SearchTraffic /></TabsContent>
       </Tabs>
     </div>
   );
