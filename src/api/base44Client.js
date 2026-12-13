@@ -355,8 +355,38 @@ export const base44 = {
         const response = await client.post(`/admin/concierge/orders/${id}/ready`);
         return response.data;
       },
+      /** Where the store writes to us. Ours, never the customer's. */
+      async setContact(data) {
+        const response = await client.put('/admin/concierge/contact', data);
+        return response.data;
+      },
       async importCatalogue(payload) {
         const response = await client.post('/admin/concierge/import', payload);
+        return response.data;
+      },
+      /**
+       * Standing Apify feeds. Each one carries the webhook URL to paste into
+       * an actor's integrations tab, secret included, so it is shown once in
+       * the dashboard and never stored anywhere else.
+       */
+      async feeds() {
+        const response = await client.get('/admin/concierge/feeds');
+        return response.data;
+      },
+      async createFeed(data) {
+        const response = await client.post('/admin/concierge/feeds', data);
+        return response.data;
+      },
+      async updateFeed(id, data) {
+        const response = await client.patch(`/admin/concierge/feeds/${id}`, data);
+        return response.data;
+      },
+      async removeFeed(id) {
+        const response = await client.delete(`/admin/concierge/feeds/${id}`);
+        return response.data;
+      },
+      async rotateFeed(id) {
+        const response = await client.post(`/admin/concierge/feeds/${id}/rotate`);
         return response.data;
       },
     },

@@ -11,10 +11,11 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import {
-  ShoppingBag, Truck, Clock, MapPin, Phone, RefreshCw, CheckCircle2,
+  ShoppingBag, Truck, Clock, MapPin, Phone, RefreshCw, CheckCircle2, Mail, Copy,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import CatalogueImport from '@/components/merchants/CatalogueImport';
+import CatalogueFeeds from '@/components/merchants/CatalogueFeeds';
 
 /**
  * The operations desk for concierge pickups.
@@ -31,6 +32,13 @@ const money = (amount, currency) => {
   } catch {
     return `${currency || ''} ${Number(amount || 0).toFixed(2)}`;
   }
+};
+
+const copyText = (text, what) => {
+  navigator.clipboard?.writeText(text).then(
+    () => toast.success(`${what} copied`),
+    () => toast.error('Could not copy. Select it and copy by hand.'),
+  );
 };
 
 const timeOnly = (iso) =>
@@ -125,6 +133,97 @@ function OrderCard({ order, children }) {
   );
 }
 
+/**
+ * The contact a concierge order is placed under at the store.
+ *
+ * Shown on this screen rather than buried in settings because it is read on
+ * every single order the desk places. Copy buttons because it is typed into
+ * someone else's checkout form, where a typo in an email address is silent:
+ * the store's "your order is ready" message simply never arrives, and the
+ * order sits here forever.
+ */
+function ContactBar({ contact, onSaved }) {
+  const [draft, setDraft] = useState(null);
+
+  const save = useMutation({
+    mutationFn: (body) => base44.entities.Concierge.setContact(body),
+    onSuccess: () => { toast.success('Contact saved'); setDraft(null); onSaved(); },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  if (draft) {
+    return (
+      <Card>
+        <CardContent className="flex flex-wrap items-end gap-3 p-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="cc-email">Order email</Label>
+            <Input
+              id="cc-email"
+              type="email"
+              className="w-64 font-mono"
+              value={draft.email}
+              onChange={(e) => setDraft({ ...draft, email: e.target.value })}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="cc-phone">Order phone (optional)</Label>
+            <Input
+              id="cc-phone"
+              className="w-48 font-mono"
+              placeholder="+1 407 555 0100"
+              value={draft.phone}
+              onChange={(e) => setDraft({ ...draft, phone: e.target.value })}
+            />
+          </div>
+          <Button size="sm" disabled={save.isPending} onClick={() => save.mutate(draft)}>
+            {save.isPending ? 'Saving...' : 'Save'}
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setDraft(null)}>Cancel</Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardContent className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
+        <span className="text-sm font-medium">Order under</span>
+        <button
+          type="button"
+          onClick={() => copyText(contact.email, 'Email')}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-sm hover:bg-slate-200 dark:bg-slate-800"
+        >
+          <Mail className="h-3.5 w-3.5" />
+          {contact.email}
+          <Copy className="h-3 w-3 text-slate-400" />
+        </button>
+        {contact.phone && (
+          <button
+            type="button"
+            onClick={() => copyText(contact.phone, 'Phone number')}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-sm hover:bg-slate-200 dark:bg-slate-800"
+          >
+            <Phone className="h-3.5 w-3.5" />
+            {contact.phone}
+            <Copy className="h-3 w-3 text-slate-400" />
+          </button>
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => setDraft({ email: contact.email, phone: contact.phone || '' })}
+        >
+          Change
+        </Button>
+        <span className="text-xs text-slate-500">
+          Give these at the store's checkout, never the customer's. The store's "ready for pickup"
+          message has to reach us, or the job is never released.
+        </span>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function Concierge() {
   const queryClient = useQueryClient();
   const [ordering, setOrdering] = useState(null);
@@ -157,6 +256,7 @@ export default function Concierge() {
   });
 
   const orders = data?.orders ?? [];
+  const contact = data?.contact;
   const toBuy = orders.filter((o) => o.status === 'pending_concierge');
   const awaitingPrep = orders.filter((o) => o.status === 'ordered_awaiting_prep');
 
@@ -189,6 +289,16 @@ export default function Concierge() {
           Refresh
         </Button>
       </div>
+
+      {/*
+        The contact to give the store when placing the order. It has to be
+        ours, not the customer's: the store's "your order is ready" message is
+        what tells this desk to release the job, and if it goes to the customer
+        we never hear it and the order sits here.
+      */}
+      {contact?.email && (
+        <ContactBar contact={contact} onSaved={invalidate} />
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* ── Step 1: buy it ──────────────────────────────────────── */}
@@ -272,6 +382,8 @@ export default function Concierge() {
       </div>
 
       <CatalogueImport />
+
+      <CatalogueFeeds />
 
       <PickupDetailsDialog
         order={ordering}
