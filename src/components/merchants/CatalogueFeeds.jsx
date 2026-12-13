@@ -252,7 +252,8 @@ export default function CatalogueFeeds() {
                   onChange={(e) => set({ priceBufferPercent: e.target.value })}
                 />
                 <p className="text-xs text-slate-500">
-                  Percent added to every shelf price. 6 to 8 covers normal drift.
+                  Added to every shelf price, then rounded up to the next .99.
+                  6 to 8 is the usual range. Set 0 to list at the shelf price untouched.
                 </p>
               </div>
               <div className="space-y-1.5">

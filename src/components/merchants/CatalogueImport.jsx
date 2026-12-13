@@ -145,8 +145,10 @@ export default function CatalogueImport() {
               value={priceBufferPercent}
               onChange={(e) => edit(setPriceBufferPercent)(e.target.value)} />
             <p className="text-xs text-slate-500">
-              Added to every shelf price, covering the drift between the scrape and
-              what the store charges when we buy it. 6 to 8 is the usual range.
+              Added to every shelf price, then rounded up to the next .99. Covers the
+              drift between the scrape and what the store charges when we buy it, and
+              keeps the listed price clear of the card limit. 6 to 8 is the usual range.
+              A 69c item lists at 99c; set 0 to list at the shelf price untouched.
             </p>
           </div>
 
