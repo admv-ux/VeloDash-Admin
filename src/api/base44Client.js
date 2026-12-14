@@ -33,8 +33,30 @@ export const getErrorMessage = (error) => {
   return error.message || "An unexpected error occurred";
 };
 
-// Interceptor to add the user's phone number and location scope to every request
+/**
+ * The signed session issued at login. A phone number is not a secret, so it
+ * cannot be what proves who an admin is; this is. Kept in the same place the
+ * phone is so that logging out clears both.
+ */
+export const SESSION_TOKEN_KEY = 'admin_session_token';
+
+export const setSessionToken = (token) => {
+  if (token) localStorage.setItem(SESSION_TOKEN_KEY, token);
+  else localStorage.removeItem(SESSION_TOKEN_KEY);
+};
+
+export const getSessionToken = () => localStorage.getItem(SESSION_TOKEN_KEY);
+
+// Interceptor to add the session token, the user's phone and location scope
 client.interceptors.request.use((config) => {
+  const token = getSessionToken();
+  if (token) {
+    config.headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  // Still sent while the backend accepts both. It is the fallback, not the
+  // credential, and the backend stops honouring it on privileged routes once
+  // REQUIRE_TOKEN_FOR_ADMIN is switched on.
   const phone = localStorage.getItem('admin_phone');
   if (phone) {
     config.headers['x-user-phone'] = phone;
@@ -53,6 +75,26 @@ client.interceptors.request.use((config) => {
   return config;
 });
 
+/**
+ * A session that is no longer accepted must not look like a broken page. The
+ * backend answers `session_token_required` when an admin route is reached
+ * without a signed session, which happens to anyone still holding a
+ * pre-token login; clear it and send them back to sign in.
+ */
+client.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error?.response?.status === 401 && error.response.data?.code === 'session_token_required') {
+      setSessionToken(null);
+      localStorage.removeItem('admin_phone');
+      if (typeof window !== 'undefined' && !window.location.pathname.includes('login')) {
+        window.location.assign('/login');
+      }
+    }
+    return Promise.reject(error);
+  },
+);
+
 export const base44 = {
   auth: {
     async requestOtp(phoneNumber) {
@@ -61,11 +103,13 @@ export const base44 = {
     },
     async verifyOtp(phoneNumber, code) {
       const response = await client.post('/auth/verify-otp', { phoneNumber, code });
+      setSessionToken(response.data?.token);
       return response.data;
     },
     async loginWithPassword(email, password) {
       const response = await client.post('/auth/login', { email, password });
-      return response.data; // { user: { id, phoneNumber, email, roles, ... } }
+      setSessionToken(response.data?.token);
+      return response.data; // { token, user: { id, phoneNumber, email, roles, ... } }
     },
     async changePassword(currentPassword, newPassword) {
       const response = await client.post('/auth/password', { currentPassword, newPassword });
@@ -77,6 +121,7 @@ export const base44 = {
     },
     async logout() {
       localStorage.removeItem('admin_phone');
+      setSessionToken(null);
       return true;
     },
   },
@@ -342,6 +387,23 @@ export const base44 = {
     // Concierge pickup: orders from stores we buy from rather than stores
     // that sell through us. The desk buys the order, logs what the store gave
     // us, then releases the job to drivers once it is packed.
+    /**
+     * Stripe Identity. Billed per verification (a document check plus an
+     * ID-number check), so this is a spend control, not a preference.
+     */
+    Identity: {
+      /** Current switch plus what it has cost this month and last. */
+      async get() {
+        const response = await client.get('/admin/identity');
+        return response.data;
+      },
+      /** Turn it on or off, choose the roles, set the daily ceiling. */
+      async set(data) {
+        const response = await client.put('/admin/identity', data);
+        return response.data;
+      },
+    },
+
     Concierge: {
       async queue() {
         const response = await client.get('/admin/concierge/queue');

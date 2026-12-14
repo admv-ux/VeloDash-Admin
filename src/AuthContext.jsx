@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { base44 } from './api/base44Client';
+import { base44, setSessionToken } from './api/base44Client';
 
 const AuthContext = createContext();
 
@@ -39,6 +39,7 @@ export function AuthProvider({ children }) {
                 } catch (error) {
                     console.error('Failed to fetch profile:', error);
                     localStorage.removeItem('admin_phone');
+                    setSessionToken(null);
                     setUserPhone(null);
                 }
             }
@@ -54,6 +55,8 @@ export function AuthProvider({ children }) {
 
     const logout = () => {
         localStorage.removeItem('admin_phone');
+        // The session token is the real credential, so it has to go too.
+        setSessionToken(null);
         setUserPhone(null);
         setUser(null);
     };

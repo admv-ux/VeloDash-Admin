@@ -11,9 +11,10 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import {
   Percent, Save, Loader2, Info, Truck, Car, ShoppingBag, Globe,
-  DollarSign, Clock, Users, Zap, AlertTriangle, Bike, CheckCircle2, Briefcase
+  DollarSign, Clock, Users, Zap, AlertTriangle, Bike, CheckCircle2, Briefcase, ShieldCheck
 } from 'lucide-react';
 import { getCountryName } from '@/utils/country';
+import IdentityVerification from '@/components/settings/IdentityVerification';
 
 /* ─── Reusable Components ──────────────────────────────────────── */
 
@@ -288,7 +289,7 @@ export default function FeeStructure() {
 
       {/* Tabs */}
       <Tabs defaultValue="orders" className="w-full">
-        <TabsList className="bg-slate-100 p-1 rounded-2xl w-full md:w-auto h-auto grid grid-cols-2 md:grid-cols-5 gap-1">
+        <TabsList className="bg-slate-100 p-1 rounded-2xl w-full md:w-auto h-auto grid grid-cols-2 md:grid-cols-6 gap-1">
           <TabsTrigger value="orders" className="gap-1.5 rounded-xl py-2 text-xs data-[state=active]:bg-white data-[state=active]:shadow-sm">
             <ShoppingBag className="w-3.5 h-3.5" /> Orders
           </TabsTrigger>
@@ -300,6 +301,9 @@ export default function FeeStructure() {
           </TabsTrigger>
           <TabsTrigger value="vehicle-pricing" className="gap-1.5 rounded-xl py-2 text-xs data-[state=active]:bg-white data-[state=active]:shadow-sm">
             <Car className="w-3.5 h-3.5" /> Vehicle Pricing
+          </TabsTrigger>
+          <TabsTrigger value="verification" className="gap-1.5 rounded-xl py-2 text-xs data-[state=active]:bg-white data-[state=active]:shadow-sm">
+            <ShieldCheck className="w-3.5 h-3.5" /> Verification
           </TabsTrigger>
           <TabsTrigger value="general" className="gap-1.5 rounded-xl py-2 text-xs data-[state=active]:bg-white data-[state=active]:shadow-sm">
             <Globe className="w-3.5 h-3.5" /> General
@@ -728,6 +732,11 @@ export default function FeeStructure() {
               />
             </div>
           </SectionCard>
+        </TabsContent>
+
+        {/* Global, not per country: one switch governs every market. */}
+        <TabsContent value="verification" className="space-y-4 mt-4">
+          <IdentityVerification />
         </TabsContent>
       </Tabs>
     </div>
