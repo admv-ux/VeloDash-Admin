@@ -12,8 +12,11 @@ import DataTable from '@/components/shared/DataTable';
 import StatusBadge from '@/components/shared/StatusBadge';
 import {
   Package, ShoppingBag, Store, DollarSign, Clock, Truck, AlertTriangle, RefreshCw, Send, Search,
-  Globe, ExternalLink,
+  Globe, ExternalLink, Mail,
 } from 'lucide-react';
+import GoogleFeed from '@/components/shop/GoogleFeed';
+import BasketRecovery from '@/components/shop/BasketRecovery';
+import WelcomeOffer from '@/components/shop/WelcomeOffer';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 
@@ -881,11 +884,19 @@ export default function Shop() {
           <TabsTrigger value="products"><Package className="w-4 h-4 mr-2" />Catalogue</TabsTrigger>
           <TabsTrigger value="applications"><Store className="w-4 h-4 mr-2" />Merchant applications</TabsTrigger>
           <TabsTrigger value="seo"><Globe className="w-4 h-4 mr-2" />Search traffic</TabsTrigger>
+          <TabsTrigger value="growth"><Mail className="w-4 h-4 mr-2" />Selling</TabsTrigger>
         </TabsList>
         <TabsContent value="orders" className="mt-4"><Orders /></TabsContent>
         <TabsContent value="products" className="mt-4"><Products /></TabsContent>
         <TabsContent value="applications" className="mt-4"><Applications /></TabsContent>
         <TabsContent value="seo" className="mt-4"><SearchTraffic /></TabsContent>
+        <TabsContent value="growth" className="mt-4">
+          <div className="space-y-6">
+            <GoogleFeed />
+            <BasketRecovery />
+            <WelcomeOffer />
+          </div>
+        </TabsContent>
       </Tabs>
     </div>
   );

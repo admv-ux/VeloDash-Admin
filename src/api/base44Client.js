@@ -156,6 +156,38 @@ export const base44 = {
         const response = await client.post('/admin/shop/sitemap/rebuild');
         return response.data;
       },
+      /** The Google Shopping feed: how many rows, and where it is served. */
+      async feed() {
+        const response = await client.get('/admin/shop/feed');
+        return response.data;
+      },
+      async rebuildFeed() {
+        const response = await client.post('/admin/shop/feed/rebuild');
+        return response.data;
+      },
+      /** Abandoned baskets, and whether the nudge email is switched on. */
+      async basketRecovery() {
+        const response = await client.get('/admin/shop/basket-recovery');
+        return response.data;
+      },
+      async setBasketRecovery(data) {
+        const response = await client.put('/admin/shop/basket-recovery', data);
+        return response.data;
+      },
+      /** Sweep now rather than waiting for the next quarter hour tick. */
+      async runBasketRecovery() {
+        const response = await client.post('/admin/shop/basket-recovery/run', null, { timeout: 120000 });
+        return response.data;
+      },
+      /** The first order discount, and the list it has built. */
+      async welcomeOffer() {
+        const response = await client.get('/admin/shop/welcome-offer');
+        return response.data;
+      },
+      async setWelcomeOffer(data) {
+        const response = await client.put('/admin/shop/welcome-offer', data);
+        return response.data;
+      },
       async orderSummary() {
         const response = await client.get('/admin/shop/orders/summary');
         return response.data;
