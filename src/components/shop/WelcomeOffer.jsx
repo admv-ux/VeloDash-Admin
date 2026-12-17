@@ -24,7 +24,7 @@ export default function WelcomeOffer() {
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['shop-welcome-offer'],
-    queryFn: () => base44.Shop.welcomeOffer(),
+    queryFn: () => base44.entities.Shop.welcomeOffer(),
   });
 
   // Adopt the server's values once only, so a background refetch cannot
@@ -36,7 +36,7 @@ export default function WelcomeOffer() {
   const policy = draft ?? data?.policy ?? null;
 
   const save = useMutation({
-    mutationFn: (body) => base44.Shop.setWelcomeOffer(body),
+    mutationFn: (body) => base44.entities.Shop.setWelcomeOffer(body),
     onSuccess: (r) => {
       toast.success(r?.policy?.enabled ? 'The offer is live' : 'The offer is off');
       setDraft(r?.policy ?? null);

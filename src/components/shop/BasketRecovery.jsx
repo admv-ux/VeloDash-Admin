@@ -24,7 +24,7 @@ export default function BasketRecovery() {
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['shop-basket-recovery'],
-    queryFn: () => base44.Shop.basketRecovery(),
+    queryFn: () => base44.entities.Shop.basketRecovery(),
   });
 
   // Adopted once only. A background refetch must not overwrite a number
@@ -38,7 +38,7 @@ export default function BasketRecovery() {
   const policy = draft ?? data?.policy ?? null;
 
   const save = useMutation({
-    mutationFn: (body) => base44.Shop.setBasketRecovery(body),
+    mutationFn: (body) => base44.entities.Shop.setBasketRecovery(body),
     onSuccess: (r) => {
       toast.success(r?.policy?.enabled ? 'Basket recovery is on' : 'Basket recovery is off');
       setDraft(r?.policy ?? null);
@@ -48,7 +48,7 @@ export default function BasketRecovery() {
   });
 
   const run = useMutation({
-    mutationFn: () => base44.Shop.runBasketRecovery(),
+    mutationFn: () => base44.entities.Shop.runBasketRecovery(),
     onSuccess: (r) => {
       if (r?.skipped) toast.message(`Nothing sent: ${r.skipped}`);
       else toast.success(`${r?.sent ?? 0} of ${r?.considered ?? 0} baskets emailed`);

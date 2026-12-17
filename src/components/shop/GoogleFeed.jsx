@@ -20,11 +20,11 @@ export default function GoogleFeed() {
   const qc = useQueryClient();
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['shop-feed'],
-    queryFn: () => base44.Shop.feed(),
+    queryFn: () => base44.entities.Shop.feed(),
   });
 
   const rebuild = useMutation({
-    mutationFn: () => base44.Shop.rebuildFeed(),
+    mutationFn: () => base44.entities.Shop.rebuildFeed(),
     onSuccess: (r) => {
       toast.success(`Feed rebuilt with ${(r?.inFeed ?? 0).toLocaleString()} products`);
       qc.invalidateQueries({ queryKey: ['shop-feed'] });
