@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import GoogleFeed from '@/components/shop/GoogleFeed';
 import CatalogueTidy from '@/components/shop/CatalogueTidy';
+import ImageProxy from '@/components/shop/ImageProxy';
 import BasketRecovery from '@/components/shop/BasketRecovery';
 import WelcomeOffer from '@/components/shop/WelcomeOffer';
 import { format } from 'date-fns';
@@ -487,6 +488,8 @@ function SearchTraffic() {
           tone="text-amber-500"
         />
       </div>
+
+      <ImageProxy />
 
       <Card className="p-4">
         <p className="text-sm font-semibold text-slate-900">Sitemap and robots</p>

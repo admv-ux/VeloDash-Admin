@@ -151,6 +151,14 @@ export const base44 = {
         const response = await client.post('/admin/shop/catalogue/tidy', { apply }, { timeout: 300000 });
         return response.data;
       },
+      /**
+       * Whether the shop is still serving its own product photos. Fetches one
+       * real picture, so it reflects the live server, not the code.
+       */
+      async imageProxy() {
+        const response = await client.get('/admin/shop/images');
+        return response.data;
+      },
       /** What the storefront sitemap currently holds, and where it is served. */
       async sitemap() {
         const response = await client.get('/admin/shop/sitemap');
