@@ -142,6 +142,15 @@ export const base44 = {
         const response = await client.get('/admin/shop/status');
         return response.data;
       },
+      /**
+       * Re-read the stored catalogue through the name and category rules.
+       * A dry run by default: pass true to write. Given room because it walks
+       * every active product.
+       */
+      async tidyCatalogue(apply = false) {
+        const response = await client.post('/admin/shop/catalogue/tidy', { apply }, { timeout: 300000 });
+        return response.data;
+      },
       /** What the storefront sitemap currently holds, and where it is served. */
       async sitemap() {
         const response = await client.get('/admin/shop/sitemap');

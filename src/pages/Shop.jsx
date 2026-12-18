@@ -15,6 +15,7 @@ import {
   Globe, ExternalLink, Mail,
 } from 'lucide-react';
 import GoogleFeed from '@/components/shop/GoogleFeed';
+import CatalogueTidy from '@/components/shop/CatalogueTidy';
 import BasketRecovery from '@/components/shop/BasketRecovery';
 import WelcomeOffer from '@/components/shop/WelcomeOffer';
 import { format } from 'date-fns';
@@ -712,6 +713,7 @@ function Products() {
       </div>
 
       <PricingPolicy onRepriced={() => qc.invalidateQueries({ queryKey: ['shop-products-admin'] })} />
+      <CatalogueTidy />
       {/* Why the unsellable ones are unsellable. Without this the dashboard
           could only say "155 cannot be shipped", which is a number nobody can
           do anything with. Each reason is also a filter. */}
