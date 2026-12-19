@@ -837,6 +837,19 @@ function Applications() {
       ),
     },
     { header: 'Country', cell: (row) => <span className="text-sm">{row.country || '-'}</span> },
+    {
+      // Applications now arrive from the app as well as the storefront, and in
+      // the app the question is "what do you sell". Without it the decision is
+      // being made off a business name alone.
+      header: 'What they sell',
+      cell: (row) => (
+        <div className="max-w-xs text-xs text-slate-600">
+          <p>{row.productCategory || '-'}</p>
+          {row.website && <p className="truncate text-slate-400">{row.website}</p>}
+          {row.message && <p className="mt-1 line-clamp-2 text-slate-500">{row.message}</p>}
+        </div>
+      ),
+    },
     { header: 'Status', cell: (row) => <StatusBadge status={row.status} /> },
     {
       header: 'Decision',

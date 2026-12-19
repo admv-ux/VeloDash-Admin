@@ -721,6 +721,25 @@ export default function FeeStructure() {
             </div>
           </SectionCard>
 
+          {/*
+            Not a fee, but it belongs with the other country rules: it decides
+            whether the merchant side of the app opens at all. Kept on the
+            global row, so editing it under any country changes it everywhere.
+          */}
+          <SectionCard
+            title="Where Merchants Can Sell"
+            icon={Globe}
+            description="Countries where a merchant lists their own goods. Everywhere else the customer app offers Apply to Sell instead."
+          >
+            <FieldInput
+              label="Merchant Countries"
+              value={form.merchantCountries}
+              onChange={(v) => updateField('merchantCountries', v)}
+              type="text"
+              hint="Comma separated ISO codes, e.g. GH,NG,KE. Outside these the merchant signup is closed and listing is refused by the server too. Leaving it empty falls back to the default list rather than closing everywhere."
+            />
+          </SectionCard>
+
           <SectionCard title="Referral Program" icon={Users} description="Referral bonus configuration.">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <FieldInput
