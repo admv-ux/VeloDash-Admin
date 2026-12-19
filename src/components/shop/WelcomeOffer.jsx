@@ -65,6 +65,56 @@ export default function WelcomeOffer() {
         <ShopStat icon={MailX} label="Asked to be left alone" value={n(data?.unsubscribed)} tone="text-slate-400" />
       </div>
 
+      {/*
+        The list itself, which is a different question from whether a discount
+        is running. Somebody who asks to hear about deals has asked, so this
+        ships on; the offer below ships off because it promises a code.
+      */}
+      <Card className="p-4 border-l-4 border-l-sky-500">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-sm font-semibold text-slate-900">Deals and discounts list</p>
+            <p className="text-xs text-slate-500 mt-1">
+              An optional signup box in the shop footer and on the order
+              confirmation. Never required to browse, order or pay. With no
+              discount running it simply takes the address and sends nothing.
+            </p>
+          </div>
+          <Switch
+            checked={Boolean(policy?.signupEnabled)}
+            disabled={save.isPending || !policy}
+            onCheckedChange={(checked) => {
+              setDraft((d) => ({ ...(d || {}), signupEnabled: checked }));
+              save.mutate({ signupEnabled: checked });
+            }}
+          />
+        </div>
+
+        <div className="mt-4">
+          <p className="text-xs text-slate-500 mb-1">What the box says</p>
+          <Input
+            value={policy?.signupLabel ?? ''}
+            placeholder="Exclusive deals and discounts"
+            onChange={(e) => setDraft((d) => ({ ...(d || {}), signupLabel: e.target.value }))}
+          />
+        </div>
+
+        <Button
+          size="sm"
+          className="mt-4"
+          disabled={save.isPending || !policy}
+          onClick={() => save.mutate({ signupLabel: policy?.signupLabel })}
+        >
+          <Save className="w-4 h-4 mr-2" />
+          Save
+        </Button>
+
+        <p className="text-xs text-slate-400 mt-3">
+          A discount running below replaces this wording with the offer, since
+          a code in hand is the better thing to put in front of somebody.
+        </p>
+      </Card>
+
       <Card className="p-4 border-l-4 border-l-emerald-500">
         <div className="flex items-start justify-between gap-4">
           <div>
