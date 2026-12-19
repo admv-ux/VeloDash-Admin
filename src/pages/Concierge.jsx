@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import {
   ShoppingBag, Truck, Clock, MapPin, Phone, RefreshCw, CheckCircle2, Mail, Copy,
-  AlertTriangle, TrendingUp, Snowflake, StickyNote, ShieldCheck, KeyRound,
+  AlertTriangle, TrendingUp, Snowflake, StickyNote, ShieldCheck, KeyRound, Car,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNewOrderAlert } from '@/hooks/use-new-order-alert';
@@ -515,6 +515,12 @@ export default function Concierge() {
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
+  const checkIn = useMutation({
+    mutationFn: (id) => base44.entities.Concierge.checkIn(id),
+    onSuccess: () => { invalidate(); toast.success('The driver has been told'); },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
   const markReady = useMutation({
     mutationFn: (id) => base44.entities.Concierge.markReady(id),
     onSuccess: (res) => {
@@ -536,6 +542,7 @@ export default function Concierge() {
   const unclaimed = data?.unclaimed ?? [];
   const maxBoost = Number(data?.maxDispatchBoost ?? 50);
   const storeDelays = data?.storeDelays ?? [];
+  const awaitingCheckIn = data?.awaitingCheckIn ?? [];
   const accounts = accountsQuery.data?.accounts ?? [];
   // Least used first is the order the server returns, so the first active one
   // for a chain is the one whose turn it is.
@@ -680,6 +687,64 @@ export default function Concierge() {
                   busy={boost.isPending}
                   onBoost={(amount) => boost.mutate({ id: o.id, amount })}
                 />
+              </OrderCard>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {/*
+        A driver is parked in a numbered bay and the store does not know. Only
+        we can tell them: the order sits on our account, so the store's "I have
+        arrived" button is ours to press. Until somebody does, the driver waits
+        and the window runs down.
+      */}
+      {awaitingCheckIn.length > 0 && (
+        <Card className="border-sky-300 dark:border-sky-800">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base text-sky-700 dark:text-sky-400">
+              <Car className="h-4 w-4" />
+              Check these drivers in with the store
+              <Badge variant="secondary">{awaitingCheckIn.length}</Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {awaitingCheckIn.map((o) => (
+              <OrderCard
+                key={o.id}
+                order={o}
+                noteBusy={setNote.isPending}
+                onNote={(note) => setNote.mutate({ id: o.id, note })}
+              >
+                <div className="mb-3 rounded-lg bg-sky-50 p-3 text-xs dark:bg-sky-950/40">
+                  <p className="font-semibold">
+                    {o.conciergeStallNumber
+                      ? `Parked in bay ${o.conciergeStallNumber}`
+                      : 'At the store'}
+                    {o.conciergeArrivedAt
+                      ? ` since ${timeOnly(o.conciergeArrivedAt)} (${Math.max(
+                          0,
+                          Math.round((Date.now() - new Date(o.conciergeArrivedAt)) / 60000),
+                        )} min)`
+                      : ''}
+                  </p>
+                  <p className="mt-1 text-slate-600 dark:text-slate-400">
+                    {HANDOFF_LABEL[o.conciergeHandoffType] || 'Pickup'} at{' '}
+                    {o.storeName || 'the store'}, confirmation{' '}
+                    <span className="font-mono font-semibold">
+                      {o.conciergeConfirmationCode || 'not set'}
+                    </span>
+                    {o.conciergePickupName ? ` under ${o.conciergePickupName}` : ''}.
+                  </p>
+                </div>
+                <Button
+                  className="w-full"
+                  disabled={checkIn.isPending}
+                  onClick={() => checkIn.mutate(o.id)}
+                >
+                  <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                  I told the store they are here
+                </Button>
               </OrderCard>
             ))}
           </CardContent>

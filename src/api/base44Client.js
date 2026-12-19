@@ -479,6 +479,11 @@ export const base44 = {
         const response = await client.post(`/admin/concierge/stores/${id}/pause`, { until, reason });
         return response.data;
       },
+      /** Tell the store the driver is in the bay. Only we can: it is our order. */
+      async checkIn(id) {
+        const response = await client.post(`/admin/concierge/orders/${id}/checked-in`);
+        return response.data;
+      },
       /** Confirm a large first order is real before we spend our own money. */
       async verifyCustomer(id, method) {
         const response = await client.post(`/admin/concierge/orders/${id}/verify`, { method });
