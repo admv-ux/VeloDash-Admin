@@ -462,6 +462,11 @@ export const base44 = {
         const response = await client.post(`/admin/concierge/orders/${id}/ordered`, data);
         return response.data;
       },
+      /** Nobody took the job: widen the search and raise the driver's pay. */
+      async boostDispatch(id, amount) {
+        const response = await client.post(`/admin/concierge/orders/${id}/boost`, { amount });
+        return response.data;
+      },
       async markReady(id) {
         const response = await client.post(`/admin/concierge/orders/${id}/ready`);
         return response.data;

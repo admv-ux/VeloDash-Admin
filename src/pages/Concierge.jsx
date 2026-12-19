@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import {
   ShoppingBag, Truck, Clock, MapPin, Phone, RefreshCw, CheckCircle2, Mail, Copy,
+  AlertTriangle, TrendingUp,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import CatalogueImport from '@/components/merchants/CatalogueImport';
@@ -248,6 +249,42 @@ function ContactBar({ contact, onSaved }) {
   );
 }
 
+/**
+ * Raise the driver's pay on a job nobody took.
+ *
+ * The amount is typed rather than fixed because what it takes to shift a job
+ * depends on the hour and the city, and the person watching the screen knows
+ * that better than a constant does.
+ */
+function BoostField({ order, maxBoost, busy, onBoost }) {
+  const [amount, setAmount] = useState(order.conciergeDispatchBoost > 0 ? '' : '5');
+  const value = Number(amount);
+  const valid = amount !== '' && Number.isFinite(value) && value > 0 && value <= maxBoost;
+
+  return (
+    <div className="flex items-center gap-2">
+      <Input
+        type="number"
+        min="1"
+        max={maxBoost}
+        step="0.5"
+        value={amount}
+        onChange={(e) => setAmount(e.target.value)}
+        placeholder="5"
+        className="max-w-[110px]"
+      />
+      <Button
+        className="flex-1"
+        disabled={busy || !valid}
+        onClick={() => onBoost(value)}
+      >
+        <TrendingUp className="mr-1.5 h-4 w-4" />
+        {order.conciergeDispatchBoostedAt ? 'Raise again' : 'Widen search and boost pay'}
+      </Button>
+    </div>
+  );
+}
+
 export default function Concierge() {
   const queryClient = useQueryClient();
   const [ordering, setOrdering] = useState(null);
@@ -268,6 +305,12 @@ export default function Concierge() {
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
+  const boost = useMutation({
+    mutationFn: ({ id, amount }) => base44.entities.Concierge.boostDispatch(id, amount),
+    onSuccess: () => { invalidate(); toast.success('Search widened and pay raised'); },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
   const markReady = useMutation({
     mutationFn: (id) => base44.entities.Concierge.markReady(id),
     onSuccess: (res) => {
@@ -280,6 +323,9 @@ export default function Concierge() {
   });
 
   const orders = data?.orders ?? [];
+  const unclaimed = data?.unclaimed ?? [];
+  const maxBoost = Number(data?.maxDispatchBoost ?? 50);
+  const storeDelays = data?.storeDelays ?? [];
   const contact = data?.contact;
   // Hot food and a trolley of groceries are different errands on different
   // clocks, so the desk can narrow to one of them during a rush.
@@ -353,6 +399,95 @@ export default function Concierge() {
           </button>
         ))}
       </div>
+
+      {/*
+        Released and nobody took it. The shopping is bought and sitting on a
+        shelf by now, so this is the most urgent thing on the screen: the
+        choice is between paying a little more and refunding the order.
+      */}
+      {unclaimed.length > 0 && (
+        <Card className="border-amber-300 dark:border-amber-700">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base text-amber-700 dark:text-amber-400">
+              <AlertTriangle className="h-4 w-4" />
+              No driver has taken these
+              <Badge variant="secondary">{unclaimed.length}</Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {unclaimed.map((o) => (
+              <OrderCard key={o.id} order={o}>
+                <div className="mb-3 rounded-lg bg-amber-50 p-3 text-xs dark:bg-amber-950/40">
+                  <p>
+                    Released {timeOnly(o.readyAt) || 'earlier'} to drivers in{' '}
+                    <span className="font-semibold">{o.storeZipCode || 'no zip'}</span>.
+                  </p>
+                  {o.conciergeDispatchBoostedAt ? (
+                    <p className="mt-1 font-semibold">
+                      Already boosted by {money(o.conciergeDispatchBoost, o.currency)}, and open to
+                      the whole sorting area.
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-slate-600 dark:text-slate-400">
+                      Boosting opens it to the whole sorting area at once and pays the extra
+                      straight to the driver.
+                    </p>
+                  )}
+                </div>
+                <BoostField
+                  order={o}
+                  maxBoost={maxBoost}
+                  busy={boost.isPending}
+                  onBoost={(amount) => boost.mutate({ id: o.id, amount })}
+                />
+              </OrderCard>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {/*
+        A driver is at the counter and the order is not there. Nothing here
+        happens on its own: somebody has to ring the store or release the
+        driver, and both are judgement calls.
+      */}
+      {storeDelays.length > 0 && (
+        <Card className="border-rose-300 dark:border-rose-800">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base text-rose-700 dark:text-rose-400">
+              <Clock className="h-4 w-4" />
+              Driver waiting at the store
+              <Badge variant="secondary">{storeDelays.length}</Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {storeDelays.map((o) => (
+              <OrderCard key={o.id} order={o}>
+                <div className="rounded-lg bg-rose-50 p-3 text-xs dark:bg-rose-950/40">
+                  <p className="font-semibold">
+                    Reported {timeOnly(o.conciergeStoreDelayReportedAt) || 'just now'}
+                    {o.conciergeStoreDelayReportedAt
+                      ? ` (${Math.max(
+                          0,
+                          Math.round((Date.now() - new Date(o.conciergeStoreDelayReportedAt)) / 60000),
+                        )} min ago)`
+                      : ''}
+                  </p>
+                  {o.conciergeStoreDelayNote && (
+                    <p className="mt-1 text-slate-600 dark:text-slate-400">
+                      "{o.conciergeStoreDelayNote}"
+                    </p>
+                  )}
+                  <p className="mt-1 text-slate-500">
+                    Confirmation {o.conciergeConfirmationCode || 'not set'} at{' '}
+                    {o.storeName || 'the store'}.
+                  </p>
+                </div>
+              </OrderCard>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* ── Step 1: buy it ──────────────────────────────────────── */}
