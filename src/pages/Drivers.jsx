@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 import DataTable from '@/components/shared/DataTable';
 import DriverForm from '@/components/drivers/DriverForm';
 import AvailabilityManager from '@/components/drivers/AvailabilityManager';
@@ -38,6 +39,49 @@ const vehicleIcons = {
   van: Truck,
   bicycle: Bike,
 };
+
+/**
+ * The zip a US driver works out of. Concierge pickups from the chain stores are
+ * offered by zip, not by distance, because those branches carry no coordinates.
+ * A driver with this blank is offered none of them.
+ */
+function ServiceZipField({ driver, busy, onSave }) {
+  const saved = driver.zip_code || '';
+  const [zip, setZip] = useState(saved);
+  React.useEffect(() => { setZip(driver.zip_code || ''); }, [driver.id, driver.zip_code]);
+
+  const clean = zip.trim();
+  const valid = clean === '' || /^\d{5}$/.test(clean);
+
+  return (
+    <div className="p-4 bg-slate-50 rounded-xl">
+      <p className="text-xs text-slate-500 mb-1">Concierge service zip</p>
+      <div className="flex items-center gap-2">
+        <Input
+          value={zip}
+          onChange={(e) => setZip(e.target.value)}
+          placeholder="90015"
+          maxLength={10}
+          className="max-w-[140px] bg-white"
+        />
+        <Button
+          size="sm"
+          disabled={busy || !valid || clean === saved}
+          onClick={() => onSave(clean)}
+        >
+          Save
+        </Button>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">
+        {!valid
+          ? 'Five digits, or blank.'
+          : clean
+            ? `Sees store pickups in ${clean} first, then the rest of that city after five minutes.`
+            : 'Blank means this driver is offered no concierge store pickups.'}
+      </p>
+    </div>
+  );
+}
 
 function VerificationBadge({ status }) {
   const map = {
@@ -400,6 +444,12 @@ export default function Drivers() {
                     </div>
                   ))}
                 </div>
+
+                <ServiceZipField
+                  driver={selectedDriver}
+                  busy={updateMutation.isPending}
+                  onSave={(zip) => updateMutation.mutate({ id: selectedDriver.id, data: { zip_code: zip } })}
+                />
               </TabsContent>
 
               {/* Documents */}

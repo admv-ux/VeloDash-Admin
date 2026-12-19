@@ -60,6 +60,24 @@ function windowPressure(order) {
   return { text: `${minutes} min left`, tone: 'ok' };
 }
 
+const TIER_LABEL = {
+  grocery_retail: 'Grocery & warehouse',
+  fast_food: 'Fast food',
+  pharmacy_otc: 'Pharmacy',
+};
+
+const TIER_BADGE = {
+  grocery_retail: 'bg-emerald-100 text-emerald-800',
+  fast_food: 'bg-amber-100 text-amber-800',
+  pharmacy_otc: 'bg-sky-100 text-sky-800',
+};
+
+const HANDOFF_LABEL = {
+  curbside: 'Curbside stall',
+  counter: 'Counter or mobile shelf',
+  drive_thru: 'Drive-thru',
+};
+
 function OrderCard({ order, children }) {
   const pressure = windowPressure(order);
   return (
@@ -68,6 +86,11 @@ function OrderCard({ order, children }) {
         <div>
           <p className="font-semibold">{order.orderNumber}</p>
           <p className="text-xs text-slate-500">{order.storeName || 'Unknown store'}</p>
+          {order.conciergeTier && (
+            <span className={`mt-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${TIER_BADGE[order.conciergeTier] || 'bg-slate-100 text-slate-700'}`}>
+              {TIER_LABEL[order.conciergeTier] || order.conciergeTier}
+            </span>
+          )}
         </div>
         <div className="text-right">
           <p className="font-semibold">{money(order.totalAmount, order.currency)}</p>
@@ -258,8 +281,16 @@ export default function Concierge() {
 
   const orders = data?.orders ?? [];
   const contact = data?.contact;
-  const toBuy = orders.filter((o) => o.status === 'pending_concierge');
-  const awaitingPrep = orders.filter((o) => o.status === 'ordered_awaiting_prep');
+  // Hot food and a trolley of groceries are different errands on different
+  // clocks, so the desk can narrow to one of them during a rush.
+  const [tierFilter, setTierFilter] = React.useState('all');
+  const shown = orders.filter(
+    (o) => tierFilter === 'all' || (o.conciergeTier || 'unknown') === tierFilter,
+  );
+  const toBuy = shown.filter((o) => o.status === 'pending_concierge');
+  const awaitingPrep = shown.filter((o) => o.status === 'ordered_awaiting_prep');
+  const tierCount = (t) =>
+    orders.filter((o) => t === 'all' || (o.conciergeTier || 'unknown') === t).length;
 
   if (isError) {
     return (
@@ -300,6 +331,28 @@ export default function Concierge() {
       {contact?.email && (
         <ContactBar contact={contact} onSaved={invalidate} />
       )}
+
+      <div className="flex flex-wrap gap-2">
+        {[
+          ['all', 'All'],
+          ['grocery_retail', 'Grocery & warehouse'],
+          ['fast_food', 'Fast food'],
+          ['pharmacy_otc', 'Pharmacy'],
+        ].map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setTierFilter(value)}
+            className={`rounded-full border px-3 py-1 text-xs font-medium ${
+              tierFilter === value
+                ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900'
+                : 'border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300'
+            }`}
+          >
+            {label} ({tierCount(value)})
+          </button>
+        ))}
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* ── Step 1: buy it ──────────────────────────────────────── */}
@@ -360,21 +413,45 @@ export default function Concierge() {
                       <span className="text-slate-500">Under the name</span>{' '}
                       <span className="font-semibold">{o.conciergePickupName || 'not set'}</span>
                     </p>
+                    {o.conciergeHandoffType && (
+                      <p className="mt-1">
+                        <span className="text-slate-500">Collected at</span>{' '}
+                        <span className="font-semibold">
+                          {HANDOFF_LABEL[o.conciergeHandoffType] || o.conciergeHandoffType}
+                        </span>
+                      </p>
+                    )}
                     {o.conciergePickupInstructions && (
                       <p className="mt-1 text-slate-500">{o.conciergePickupInstructions}</p>
                     )}
                   </div>
-                  <Button
-                    className="w-full"
-                    onClick={() => markReady.mutate(o.id)}
-                    disabled={markReady.isPending}
-                  >
-                    <CheckCircle2 className="mr-1.5 h-4 w-4" />
-                    Order ready for pickup
-                  </Button>
-                  <p className="mt-2 text-center text-[11px] text-slate-500">
-                    Opens the job to drivers near {o.storeZipCode || 'the store'}.
-                  </p>
+                  {(() => {
+                    // The same three the server insists on. Shown as a
+                    // disabled button with the reason, rather than letting
+                    // the click fail with a toast.
+                    const missing = [
+                      !o.conciergeConfirmationCode && 'the confirmation number',
+                      !o.conciergeHandoffType && 'how it is handed over',
+                      !o.storeZipCode && 'the store zip',
+                    ].filter(Boolean);
+                    return (
+                      <>
+                        <Button
+                          className="w-full"
+                          onClick={() => markReady.mutate(o.id)}
+                          disabled={markReady.isPending || missing.length > 0}
+                        >
+                          <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                          Order ready for pickup
+                        </Button>
+                        <p className="mt-2 text-center text-[11px] text-slate-500">
+                          {missing.length > 0
+                            ? `Still needs ${missing.join(', ')}.`
+                            : `Opens the job to drivers near ${o.storeZipCode}.`}
+                        </p>
+                      </>
+                    );
+                  })()}
                 </OrderCard>
               ))
             )}
@@ -407,6 +484,7 @@ function PickupDetailsDialog({ order, busy, onClose, onSubmit }) {
       setForm({
         confirmationCode: '',
         pickupName: '',
+        handoffType: order.conciergeHandoffType || '',
         pickupInstructions: '',
         storeZipCode: order.storeZipCode || '',
         storeAddress: order.storeAddress || '',
@@ -421,6 +499,9 @@ function PickupDetailsDialog({ order, busy, onClose, onSubmit }) {
       return toast.error('The store confirmation number is what the driver quotes at the counter');
     }
     if (!form.pickupName?.trim()) return toast.error('Enter the name the order is under');
+    if (!form.handoffType) {
+      return toast.error('Choose how the order is handed over, or the driver will not know where to stand');
+    }
     if (!form.storeZipCode?.trim()) {
       return toast.error('The store zip decides which drivers see the job');
     }
@@ -450,6 +531,26 @@ function PickupDetailsDialog({ order, busy, onClose, onSubmit }) {
             <Label htmlFor="pname">Pickup name</Label>
             <Input id="pname" value={form.pickupName || ''} placeholder="VeloDash - Solomon"
               onChange={(e) => set({ pickupName: e.target.value })} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="handoff">How it is handed over</Label>
+            <select
+              id="handoff"
+              value={form.handoffType || ''}
+              onChange={(e) => set({ handoffType: e.target.value })}
+              className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+            >
+              <option value="">Choose one</option>
+              <option value="curbside">Curbside stall</option>
+              <option value="counter">In-store counter or mobile shelf</option>
+              <option value="drive_thru">Drive-thru</option>
+            </select>
+            <p className="text-xs text-slate-500">
+              Pulling into a numbered bay, walking to a shelf and sitting in a
+              lane are three different errands. The driver's screen shows the
+              one you pick here.
+            </p>
           </div>
 
           <div className="space-y-1.5">
