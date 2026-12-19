@@ -25,6 +25,10 @@ const BLANK = {
   storeZipCode: '',
   storeAddress: '',
   priceBufferPercent: 7,
+  aggregatorDiscountPercent: 0,
+  // Overwritten by the server from the store's tier when left alone: a
+  // grocery shelf weekly, a menu monthly.
+  refreshEveryDays: 7,
   currency: 'USD',
 };
 
@@ -54,11 +58,25 @@ function FeedRow({ feed, onRemove, onRotate, onToggle, busy }) {
           <p className="text-xs text-slate-500">
             {feed.storeZipCode}
             {feed.storeAddress ? ` · ${feed.storeAddress}` : ''} · buffer {feed.priceBufferPercent}%
+            {feed.aggregatorDiscountPercent > 0
+              ? ` · aggregator menu, less ${feed.aggregatorDiscountPercent}%`
+              : ''}
+            {feed.refreshEveryDays ? ` · every ${feed.refreshEveryDays} days` : ''}
           </p>
         </div>
         <div className="flex items-center gap-2">
           {feed.lastStatus && (
             <Badge className={TONE[feed.lastStatus] || TONE.ignored}>{feed.lastStatus}</Badge>
+          )}
+          {/*
+            A stale shelf breaks nothing and says nothing: the prices are
+            simply last month's, and the difference comes out of our margin at
+            the till. So it is said out loud.
+          */}
+          {feed.isStale && (
+            <Badge className="bg-amber-100 text-amber-800">
+              {feed.overdueDays > 0 ? `${feed.overdueDays} days overdue` : 'Due now'}
+            </Badge>
           )}
           <Badge variant={feed.isActive ? 'default' : 'secondary'}>
             {feed.isActive ? 'Live' : 'Off'}
@@ -257,6 +275,38 @@ export default function CatalogueFeeds() {
                 </p>
               </div>
               <div className="space-y-1.5">
+                <Label htmlFor="feed-strip">Aggregator markup to remove (%)</Label>
+                <Input
+                  id="feed-strip"
+                  type="number"
+                  min="0"
+                  max="99"
+                  step="0.5"
+                  value={draft.aggregatorDiscountPercent}
+                  onChange={(e) => set({ aggregatorDiscountPercent: e.target.value })}
+                />
+                <p className="text-xs text-slate-500">
+                  Only for an UberEats or DoorDash menu, which is already marked
+                  up over the counter price. 15 is the usual figure. Leave 0 for
+                  anything scraped from the store itself.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="feed-days">Re-scrape every (days)</Label>
+                <Input
+                  id="feed-days"
+                  type="number"
+                  min="1"
+                  max="365"
+                  value={draft.refreshEveryDays}
+                  onChange={(e) => set({ refreshEveryDays: e.target.value })}
+                />
+                <p className="text-xs text-slate-500">
+                  7 for a grocery shelf, 30 for a menu. Past this the feed is
+                  flagged overdue in the list above; it does not stop working.
+                </p>
+              </div>
+              <div className="space-y-1.5">
                 <Label htmlFor="feed-ccy">Currency</Label>
                 <Input
                   id="feed-ccy"
@@ -272,6 +322,8 @@ export default function CatalogueFeeds() {
                 onClick={() => create.mutate({
                   ...draft,
                   priceBufferPercent: Number(draft.priceBufferPercent) || 0,
+                  aggregatorDiscountPercent: Number(draft.aggregatorDiscountPercent) || 0,
+                  refreshEveryDays: Number(draft.refreshEveryDays) || 7,
                 })}
               >
                 {create.isPending ? 'Creating...' : 'Create feed'}

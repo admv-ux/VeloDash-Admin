@@ -26,6 +26,11 @@ export default function CatalogueImport() {
   const [storeZipCode, setStoreZipCode] = useState('');
   const [storeAddress, setStoreAddress] = useState('');
   const [priceBufferPercent, setPriceBufferPercent] = useState(7);
+  // A menu scraped from UberEats or DoorDash carries the aggregator's markup.
+  // Default off, because most imports are scraped from the store itself and
+  // taking 15% off those would list below what the till charges.
+  const [fromAggregator, setFromAggregator] = useState(false);
+  const [aggregatorDiscountPercent, setAggregatorDiscountPercent] = useState(15);
   const [currency, setCurrency] = useState('USD');
   const [excludeRestricted, setExcludeRestricted] = useState(true);
   const [checked, setChecked] = useState(null);
@@ -68,6 +73,7 @@ export default function CatalogueImport() {
       storeZipCode: storeZipCode.trim(),
       storeAddress: storeAddress.trim() || undefined,
       priceBufferPercent: Number(priceBufferPercent),
+      aggregatorDiscountPercent: fromAggregator ? Number(aggregatorDiscountPercent) : 0,
       currency,
       rows,
       dryRun,
@@ -165,6 +171,29 @@ export default function CatalogueImport() {
           </div>
 
           <div className="space-y-1.5">
+            <Label htmlFor="imp-strip">Aggregator markup to remove (%)</Label>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={fromAggregator}
+                onChange={(e) => edit(setFromAggregator)(e.target.checked)}
+              />
+              <span>This menu came from UberEats or DoorDash</span>
+            </label>
+            <Input id="imp-strip" type="number" min="0" max="99" step="0.5"
+              disabled={!fromAggregator}
+              value={aggregatorDiscountPercent}
+              onChange={(e) => edit(setAggregatorDiscountPercent)(e.target.value)} />
+            <p className="text-xs text-slate-500">
+              An aggregator menu is already marked up over the counter price, so
+              this comes off before the buffer goes on. Leave the box unticked
+              for anything scraped from the store itself: taking it off a
+              counter price would list below what we pay at the till.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
             <Label htmlFor="imp-ccy">Currency</Label>
             <Input id="imp-ccy" value={currency} maxLength={3}
               onChange={(e) => edit(setCurrency)(e.target.value.toUpperCase())} />
@@ -227,7 +256,12 @@ export default function CatalogueImport() {
                   {checked.imagesIgnored} without a usable image
                 </Badge>
               )}
-              <span className="text-slate-500">at a {checked.priceBufferPercent}% buffer</span>
+              <span className="text-slate-500">
+                at a {checked.priceBufferPercent}% buffer
+                {checked.aggregatorDiscountPercent > 0
+                  ? `, after taking ${checked.aggregatorDiscountPercent}% off the menu price`
+                  : ''}
+              </span>
             </div>
 
             {checked.sample?.length > 0 && (
@@ -235,6 +269,9 @@ export default function CatalogueImport() {
                 <thead className="text-slate-500">
                   <tr>
                     <th className="text-left font-medium">Read as</th>
+                    {checked.aggregatorDiscountPercent > 0 && (
+                      <th className="text-right font-medium">In the file</th>
+                    )}
                     <th className="text-right font-medium">Shelf</th>
                     <th className="text-right font-medium">We list at</th>
                   </tr>
@@ -243,6 +280,11 @@ export default function CatalogueImport() {
                   {checked.sample.map((row, i) => (
                     <tr key={i} className="border-t">
                       <td className="py-1 pr-2">{row.name}</td>
+                      {checked.aggregatorDiscountPercent > 0 && (
+                        <td className="py-1 text-right font-mono text-slate-400 line-through">
+                          {Number(row.sourcePrice ?? row.shelfPrice).toFixed(2)}
+                        </td>
+                      )}
                       <td className="py-1 text-right font-mono">{row.shelfPrice.toFixed(2)}</td>
                       <td className="py-1 text-right font-mono font-semibold">
                         {row.listedPrice.toFixed(2)}
