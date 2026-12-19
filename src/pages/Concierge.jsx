@@ -12,12 +12,13 @@ import {
 } from '@/components/ui/dialog';
 import {
   ShoppingBag, Truck, Clock, MapPin, Phone, RefreshCw, CheckCircle2, Mail, Copy,
-  AlertTriangle, TrendingUp, Snowflake, StickyNote,
+  AlertTriangle, TrendingUp, Snowflake, StickyNote, ShieldCheck, KeyRound,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNewOrderAlert } from '@/hooks/use-new-order-alert';
 import CatalogueImport from '@/components/merchants/CatalogueImport';
 import ConciergeStores from '@/components/merchants/ConciergeStores';
+import ConciergeAccounts from '@/components/merchants/ConciergeAccounts';
 import CatalogueFeeds from '@/components/merchants/CatalogueFeeds';
 
 /**
@@ -491,6 +492,29 @@ export default function Concierge() {
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
+  const verify = useMutation({
+    mutationFn: ({ id, method }) => base44.entities.Concierge.verifyCustomer(id, method),
+    onSuccess: () => { invalidate(); toast.success('Checked. You can buy this one now'); },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  // The logins we rotate through, so a card can name the one to buy on. One
+  // call for the page rather than one per card.
+  const accountsQuery = useQuery({
+    queryKey: ['concierge-accounts'],
+    queryFn: () => base44.entities.Concierge.accounts(),
+    staleTime: 60_000,
+  });
+
+  const useAccount = useMutation({
+    mutationFn: (id) => base44.entities.Concierge.useAccount(id),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['concierge-accounts'] });
+      toast.success(res?.message || 'Counted');
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
   const markReady = useMutation({
     mutationFn: (id) => base44.entities.Concierge.markReady(id),
     onSuccess: (res) => {
@@ -512,6 +536,11 @@ export default function Concierge() {
   const unclaimed = data?.unclaimed ?? [];
   const maxBoost = Number(data?.maxDispatchBoost ?? 50);
   const storeDelays = data?.storeDelays ?? [];
+  const accounts = accountsQuery.data?.accounts ?? [];
+  // Least used first is the order the server returns, so the first active one
+  // for a chain is the one whose turn it is.
+  const nextAccountFor = (chainSlug) =>
+    chainSlug ? accounts.find((a) => a.chainSlug === chainSlug && a.isActive) || null : null;
   const contact = data?.contact;
   // Hot food and a trolley of groceries are different errands on different
   // clocks, so the desk can narrow to one of them during a rush.
@@ -730,7 +759,21 @@ export default function Concierge() {
                   noteBusy={setNote.isPending}
                   onNote={(note) => setNote.mutate({ id: o.id, note })}
                 >
-                  <Button className="w-full" onClick={() => setOrdering(o)}>
+                  <LoginToUse
+                    account={nextAccountFor(o.conciergeChainSlug)}
+                    busy={useAccount.isPending}
+                    onUsed={(id) => useAccount.mutate(id)}
+                  />
+                  <VerifyPanel
+                    order={o}
+                    busy={verify.isPending}
+                    onVerify={(method) => verify.mutate({ id: o.id, method })}
+                  />
+                  <Button
+                    className="w-full"
+                    onClick={() => setOrdering(o)}
+                    disabled={o.conciergeVerificationRequired && !o.conciergeVerifiedAt}
+                  >
                     I placed this order
                   </Button>
                 </OrderCard>
@@ -828,6 +871,7 @@ export default function Concierge() {
       </div>
 
       <ConciergeStores />
+      <ConciergeAccounts />
       <CatalogueImport />
 
       <CatalogueFeeds />
@@ -838,6 +882,85 @@ export default function Concierge() {
         onClose={() => setOrdering(null)}
         onSubmit={(values) => markOrdered.mutate({ id: ordering.id, ...values })}
       />
+    </div>
+  );
+}
+
+const VERIFY_METHODS = [
+  { value: 'billing_zip', label: 'Billing zip matched' },
+  { value: 'email_otp', label: 'Email code confirmed' },
+  { value: 'phone_call', label: 'Spoke to them' },
+];
+
+/**
+ * A large first order, held until somebody checks it is real.
+ *
+ * The money at risk is ours: the shopping is bought before anybody has
+ * delivered anything, so a stolen card on a first order costs the whole
+ * basket. The server refuses to record a purchase until one of these is
+ * pressed; the button above is disabled to match.
+ */
+function VerifyPanel({ order, busy, onVerify }) {
+  if (!order.conciergeVerificationRequired) return null;
+
+  if (order.conciergeVerifiedAt) {
+    const label =
+      VERIFY_METHODS.find((m) => m.value === order.conciergeVerificationMethod)?.label ||
+      order.conciergeVerificationMethod;
+    return (
+      <p className="mb-2 flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
+        <ShieldCheck className="h-3.5 w-3.5" />
+        Checked at {timeOnly(order.conciergeVerifiedAt)}: {label}
+      </p>
+    );
+  }
+
+  return (
+    <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 dark:border-amber-700 dark:bg-amber-950/40">
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+        <ShieldCheck className="h-3.5 w-3.5" />
+        Check this customer before buying
+      </p>
+      <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
+        First order, and a large one. We pay the store up front, so a card that
+        turns out not to be theirs costs us the whole basket. Pick whichever you
+        did.
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {VERIFY_METHODS.map((m) => (
+          <Button
+            key={m.value}
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => onVerify(m.value)}
+          >
+            {m.label}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Which of a chain's logins to buy on.
+ *
+ * One account placing every order for a chain is what gets an account closed,
+ * so the desk is told whose turn it is and counts the use.
+ */
+function LoginToUse({ account, busy, onUsed }) {
+  if (!account) return null;
+  return (
+    <div className="mb-3 flex items-center gap-2 rounded-lg bg-slate-50 p-2.5 text-xs dark:bg-slate-800">
+      <KeyRound className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+      <span className="min-w-0 flex-1">
+        Buy on <span className="font-semibold">{account.label}</span>
+        <span className="text-slate-500"> ({account.useCount} so far)</span>
+      </span>
+      <Button size="sm" variant="ghost" disabled={busy} onClick={() => onUsed(account.id)}>
+        Used it
+      </Button>
     </div>
   );
 }

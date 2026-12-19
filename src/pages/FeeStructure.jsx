@@ -433,6 +433,12 @@ export default function FeeStructure() {
                 onChange={(v) => updateField('conciergeMinimumOrder', v)}
                 hint="Applies at stores we buy from ourselves, instead of the figure on the left"
               />
+              <FieldInput
+                label={`Check a First Concierge Order Over (${currency})`}
+                value={form.conciergeVerifyFirstOrderOver}
+                onChange={(v) => updateField('conciergeVerifyFirstOrderOver', v)}
+                hint="0 turns the check off. The desk cannot buy until somebody confirms the customer"
+              />
             </div>
             <div className="bg-blue-50 p-3 rounded-xl border border-blue-100">
               <div className="flex gap-2 items-start text-blue-700">

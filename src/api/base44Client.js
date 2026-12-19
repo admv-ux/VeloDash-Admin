@@ -479,6 +479,33 @@ export const base44 = {
         const response = await client.post(`/admin/concierge/stores/${id}/pause`, { until, reason });
         return response.data;
       },
+      /** Confirm a large first order is real before we spend our own money. */
+      async verifyCustomer(id, method) {
+        const response = await client.post(`/admin/concierge/orders/${id}/verify`, { method });
+        return response.data;
+      },
+      /** The logins we rotate through for a chain, least used first. */
+      async accounts(chainSlug) {
+        const response = await client.get('/admin/concierge/accounts', {
+          params: chainSlug ? { chainSlug } : undefined,
+        });
+        return response.data;
+      },
+      async addAccount(data) {
+        const response = await client.post('/admin/concierge/accounts', data);
+        return response.data;
+      },
+      /** Count a use, which moves it down the rotation. */
+      async useAccount(id) {
+        const response = await client.post(`/admin/concierge/accounts/${id}/use`);
+        return response.data;
+      },
+      async setAccountActive(id, isActive, reason) {
+        const response = await client.post(`/admin/concierge/accounts/${id}/active`, {
+          isActive, reason,
+        });
+        return response.data;
+      },
       /** Nobody took the job: widen the search and raise the driver's pay. */
       async boostDispatch(id, amount) {
         const response = await client.post(`/admin/concierge/orders/${id}/boost`, { amount });
