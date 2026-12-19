@@ -427,6 +427,23 @@ export default function FeeStructure() {
                 onChange={(v) => updateField('minimumOrderValue', v)}
                 hint="0 means no minimum"
               />
+              <FieldInput
+                label={`Concierge Minimum (${currency})`}
+                value={form.conciergeMinimumOrder}
+                onChange={(v) => updateField('conciergeMinimumOrder', v)}
+                hint="Applies at stores we buy from ourselves, instead of the figure on the left"
+              />
+            </div>
+            <div className="bg-blue-50 p-3 rounded-xl border border-blue-100">
+              <div className="flex gap-2 items-start text-blue-700">
+                <Info className="w-4 h-4 mt-0.5 shrink-0" />
+                <p className="text-xs">
+                  A concierge basket is bought on our own card and driven across a city, so a
+                  small one costs more to serve than it earns. Below{' '}
+                  <strong>{currency} {form.conciergeMinimumOrder || 0}</strong> the customer is
+                  asked to add more.
+                </p>
+              </div>
             </div>
           </SectionCard>
 

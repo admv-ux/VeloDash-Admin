@@ -30,6 +30,130 @@ const TIER_STYLE = {
   pharmacy_otc: 'bg-sky-100 text-sky-800',
 };
 
+/**
+ * The storefronts that exist, and whether each is taking orders.
+ *
+ * Pausing one stops it offering windows at all, which is the only honest
+ * thing to show on a public holiday or in a zip we have nobody in. A store
+ * that merely has no drivers still takes orders, so this is deliberately a
+ * separate switch from anything automatic.
+ */
+function StoreList() {
+  const queryClient = useQueryClient();
+  const [pausing, setPausing] = useState(null);
+
+  const { data: merchants = [], isLoading } = useQuery({
+    queryKey: ['merchants'],
+    queryFn: () => base44.entities.Merchant.list(),
+  });
+
+  const stores = useMemo(
+    () => merchants.filter((m) => m.fulfillmentType === 'concierge_pickup'),
+    [merchants],
+  );
+
+  const pause = useMutation({
+    mutationFn: ({ id, until, reason }) =>
+      base44.entities.Concierge.pauseStore(id, until, reason),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['merchants'] });
+      setPausing(null);
+      toast.success(res.message);
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  if (isLoading || stores.length === 0) return null;
+
+  const pausedNow = (m) =>
+    m.conciergePausedUntil && new Date(m.conciergePausedUntil) > new Date();
+
+  return (
+    <div className="pt-2 border-t">
+      <p className="font-medium mb-2 text-sm">Storefronts ({stores.length})</p>
+      <div className="space-y-2">
+        {stores.map((m) => (
+          <div
+            key={m.id}
+            className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm"
+          >
+            <span className="font-medium">{m.businessName}</span>
+            {m.conciergeTier && (
+              <span className={`rounded px-1.5 py-0.5 text-xs ${TIER_BADGE[m.conciergeTier] || ''}`}>
+                {m.conciergeLeadMinutes} min
+              </span>
+            )}
+            {pausedNow(m) ? (
+              <span className="rounded bg-rose-100 px-1.5 py-0.5 text-xs text-rose-800">
+                Paused until {new Date(m.conciergePausedUntil).toLocaleDateString()}
+                {m.conciergePauseReason ? ` - ${m.conciergePauseReason}` : ''}
+              </span>
+            ) : (
+              <span className="text-xs text-slate-500">Taking orders</span>
+            )}
+            <div className="ml-auto flex items-center gap-2">
+              {pausedNow(m) ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={pause.isPending}
+                  onClick={() => pause.mutate({ id: m.id, until: null, reason: null })}
+                >
+                  Resume
+                </Button>
+              ) : pausing === m.id ? (
+                <PauseForm
+                  busy={pause.isPending}
+                  onCancel={() => setPausing(null)}
+                  onPause={(until, reason) => pause.mutate({ id: m.id, until, reason })}
+                />
+              ) : (
+                <Button size="sm" variant="outline" onClick={() => setPausing(m.id)}>
+                  Pause
+                </Button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Until when, and why. Both go on the record, because next week nobody remembers. */
+function PauseForm({ busy, onCancel, onPause }) {
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  const [until, setUntil] = useState(tomorrow);
+  const [reason, setReason] = useState('');
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Input
+        type="date"
+        value={until}
+        onChange={(e) => setUntil(e.target.value)}
+        className="max-w-[150px]"
+      />
+      <Input
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        placeholder="Christmas Day"
+        className="max-w-[180px]"
+      />
+      <Button
+        size="sm"
+        disabled={busy || !until}
+        onClick={() => onPause(new Date(`${until}T23:59:59`).toISOString(), reason.trim() || null)}
+      >
+        Pause
+      </Button>
+      <Button size="sm" variant="ghost" onClick={onCancel}>
+        Cancel
+      </Button>
+    </div>
+  );
+}
+
 export default function ConciergeStores() {
   const queryClient = useQueryClient();
   const [chainSlug, setChainSlug] = useState('');
@@ -201,6 +325,8 @@ export default function ConciergeStores() {
         <Button onClick={() => create.mutate()} disabled={!canCreate || create.isPending}>
           {create.isPending ? 'Creating...' : 'Create storefront'}
         </Button>
+
+        <StoreList />
 
         {launchAreas.length > 0 && (
           <div className="pt-2 border-t text-sm">

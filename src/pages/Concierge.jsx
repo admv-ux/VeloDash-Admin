@@ -153,7 +153,93 @@ function OrderCard({ order, children }) {
         </ul>
       )}
 
+      {/*
+        What the customer wants done about anything the store is out of. Read
+        before the buyer walks the aisle, not after, which is the whole reason
+        it is asked at checkout.
+      */}
+      {order.substitutionPreference && (
+        <p className="mt-3 rounded-lg bg-slate-50 p-2 text-xs dark:bg-slate-800">
+          <span className="font-semibold">
+            {order.substitutionPreference === 'refund'
+              ? 'Out of stock: refund that line, do not swap it.'
+              : 'Out of stock: closest equivalent is fine.'}
+          </span>
+          {order.substitutionNote ? ` "${order.substitutionNote}"` : ''}
+        </p>
+      )}
+
+      {Number(order.partialRefundTotal) > 0 && (
+        <p className="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-400">
+          {money(order.partialRefundTotal, order.currency)} already refunded on this order.
+        </p>
+      )}
+
       <div className="mt-4">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * Give back part of the money without cancelling the order.
+ *
+ * The store had three of the five things and the customer said refund rather
+ * than substitute, so the rest of the order still goes out. Folded away until
+ * it is wanted, because most orders never need it.
+ */
+function RefundPartField({ order, busy, onRefund }) {
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+
+  const left = Number(order.totalAmount) - Number(order.partialRefundTotal || 0);
+  const value = Number(amount);
+  const valid =
+    amount !== '' && Number.isFinite(value) && value > 0 && value <= left && reason.trim() !== '';
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mt-2 w-full text-center text-[11px] text-slate-500 underline-offset-2 hover:underline"
+      >
+        Store was out of something? Refund part of this order
+      </button>
+    );
+  }
+
+  return (
+    <div className="mt-3 space-y-2 rounded-lg border p-2">
+      <div className="flex items-center gap-2">
+        <Input
+          type="number"
+          step="0.01"
+          min="0"
+          max={left}
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          placeholder={left.toFixed(2)}
+          className="max-w-[110px]"
+        />
+        <Input
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="Out of the 2L milk"
+          className="flex-1"
+        />
+      </div>
+      <div className="flex items-center gap-2">
+        <Button size="sm" disabled={busy || !valid} onClick={() => onRefund(value, reason.trim())}>
+          Refund {money(value || 0, order.currency)}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+        <span className="text-[11px] text-slate-500">
+          {money(left, order.currency)} left on this order
+        </span>
+      </div>
     </div>
   );
 }
@@ -308,6 +394,13 @@ export default function Concierge() {
   const boost = useMutation({
     mutationFn: ({ id, amount }) => base44.entities.Concierge.boostDispatch(id, amount),
     onSuccess: () => { invalidate(); toast.success('Search widened and pay raised'); },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  const refundPart = useMutation({
+    mutationFn: ({ id, amount, reason }) =>
+      base44.entities.Concierge.refundPart(id, amount, reason),
+    onSuccess: () => { invalidate(); toast.success('Refunded to the wallet'); },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
@@ -579,6 +672,13 @@ export default function Concierge() {
                           <CheckCircle2 className="mr-1.5 h-4 w-4" />
                           Order ready for pickup
                         </Button>
+                        <RefundPartField
+                          order={o}
+                          busy={refundPart.isPending}
+                          onRefund={(amount, reason) =>
+                            refundPart.mutate({ id: o.id, amount, reason })
+                          }
+                        />
                         <p className="mt-2 text-center text-[11px] text-slate-500">
                           {missing.length > 0
                             ? `Still needs ${missing.join(', ')}.`
@@ -623,6 +723,8 @@ function PickupDetailsDialog({ order, busy, onClose, onSubmit }) {
         pickupInstructions: '',
         storeZipCode: order.storeZipCode || '',
         storeAddress: order.storeAddress || '',
+        storeTotalPaid: '',
+        readyTime: '',
       });
     }
   }, [order]);
@@ -640,7 +742,23 @@ function PickupDetailsDialog({ order, busy, onClose, onSubmit }) {
     if (!form.storeZipCode?.trim()) {
       return toast.error('The store zip decides which drivers see the job');
     }
-    onSubmit(form);
+    // The time input gives "14:30", which only means anything against a date.
+    // Today's, rolled to tomorrow if it has already passed, which is what a
+    // store saying "half two" at midnight means.
+    let estimatedReadyAt;
+    if (form.readyTime) {
+      const [h, m] = form.readyTime.split(':').map(Number);
+      const at = new Date();
+      at.setHours(h, m, 0, 0);
+      if (at < new Date()) at.setDate(at.getDate() + 1);
+      estimatedReadyAt = at.toISOString();
+    }
+
+    onSubmit({
+      ...form,
+      estimatedReadyAt,
+      storeTotalPaid: form.storeTotalPaid === '' ? undefined : Number(form.storeTotalPaid),
+    });
   };
 
   return (
@@ -708,6 +826,38 @@ function PickupDetailsDialog({ order, busy, onClose, onSubmit }) {
               <Label htmlFor="saddr">Store address</Label>
               <Input id="saddr" value={form.storeAddress || ''}
                 onChange={(e) => set({ storeAddress: e.target.value })} />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="paid">What the store charged ({order?.currency || 'USD'})</Label>
+              <Input
+                id="paid"
+                type="number"
+                step="0.01"
+                min="0"
+                value={form.storeTotalPaid ?? ''}
+                placeholder={order ? String(order.totalAmount) : ''}
+                onChange={(e) => set({ storeTotalPaid: e.target.value })}
+              />
+              <p className="text-xs text-slate-500">
+                The till total, not what the customer paid. This is the number that says
+                whether the markup is holding.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ready">Store's estimated ready time</Label>
+              <Input
+                id="ready"
+                type="time"
+                value={form.readyTime || ''}
+                onChange={(e) => set({ readyTime: e.target.value })}
+              />
+              <p className="text-xs text-slate-500">
+                Only a guide. The job is still released by hand when the store says it
+                is actually packed.
+              </p>
             </div>
           </div>
         </div>

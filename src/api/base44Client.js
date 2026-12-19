@@ -462,6 +462,18 @@ export const base44 = {
         const response = await client.post(`/admin/concierge/orders/${id}/ordered`, data);
         return response.data;
       },
+      /** The store was out of something: give back part of the money. */
+      async refundPart(id, amount, reason) {
+        const response = await client.post(`/admin/concierge/orders/${id}/refund-part`, {
+          amount, reason,
+        });
+        return response.data;
+      },
+      /** Stop a storefront offering windows, or let it start again. */
+      async pauseStore(id, until, reason) {
+        const response = await client.post(`/admin/concierge/stores/${id}/pause`, { until, reason });
+        return response.data;
+      },
       /** Nobody took the job: widen the search and raise the driver's pay. */
       async boostDispatch(id, amount) {
         const response = await client.post(`/admin/concierge/orders/${id}/boost`, { amount });
