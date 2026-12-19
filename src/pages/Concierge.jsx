@@ -12,9 +12,10 @@ import {
 } from '@/components/ui/dialog';
 import {
   ShoppingBag, Truck, Clock, MapPin, Phone, RefreshCw, CheckCircle2, Mail, Copy,
-  AlertTriangle, TrendingUp,
+  AlertTriangle, TrendingUp, Snowflake, StickyNote,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useNewOrderAlert } from '@/hooks/use-new-order-alert';
 import CatalogueImport from '@/components/merchants/CatalogueImport';
 import ConciergeStores from '@/components/merchants/ConciergeStores';
 import CatalogueFeeds from '@/components/merchants/CatalogueFeeds';
@@ -79,7 +80,7 @@ const HANDOFF_LABEL = {
   drive_thru: 'Drive-thru',
 };
 
-function OrderCard({ order, children }) {
+function OrderCard({ order, children, onNote, noteBusy }) {
   const pressure = windowPressure(order);
   return (
     <div className="rounded-xl border bg-white p-4 shadow-sm dark:bg-slate-900">
@@ -123,6 +124,18 @@ function OrderCard({ order, children }) {
           <Badge variant="outline" className="gap-1">
             <MapPin className="h-3 w-3" />
             {order.storeZipCode}
+          </Badge>
+        )}
+        {order.hasTemperatureSensitive && (
+          <Badge className="gap-1 bg-sky-600 hover:bg-sky-600">
+            <Snowflake className="h-3 w-3" />
+            Hot or cold
+          </Badge>
+        )}
+        {order.holdForMinutes > 0 && (
+          <Badge className="gap-1 bg-slate-600 hover:bg-slate-600">
+            <Clock className="h-3 w-3" />
+            Place in {order.holdForMinutes} min
           </Badge>
         )}
       </div>
@@ -169,13 +182,81 @@ function OrderCard({ order, children }) {
         </p>
       )}
 
+      {order.holdForMinutes > 0 && (
+        <p className="mt-3 rounded-lg bg-slate-100 p-2 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          Hot food. Placing it now means it waits {order.holdForMinutes} minutes on a shelf
+          and arrives cold. Leave it until nearer the window.
+        </p>
+      )}
+
       {Number(order.partialRefundTotal) > 0 && (
         <p className="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-400">
           {money(order.partialRefundTotal, order.currency)} already refunded on this order.
         </p>
       )}
 
+      {onNote && <StaffNoteField order={order} busy={noteBusy} onSave={onNote} />}
+
       <div className="mt-4">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * What the person handling this order needs the next person to know.
+ *
+ * Not the order history, which records what happened to the order. This is
+ * "the store rang back", "the first card bounced", "used the Hollywood
+ * login". Never shown to the customer.
+ */
+function StaffNoteField({ order, busy, onSave }) {
+  const saved = order.conciergeStaffNote || '';
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState(saved);
+
+  React.useEffect(() => { setNote(order.conciergeStaffNote || ''); }, [order.id, order.conciergeStaffNote]);
+
+  if (!open) {
+    return saved ? (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mt-3 flex w-full items-start gap-1.5 rounded-lg bg-amber-50 p-2 text-left text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+      >
+        <StickyNote className="mt-0.5 h-3 w-3 shrink-0" />
+        <span>{saved}</span>
+      </button>
+    ) : (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mt-2 w-full text-center text-[11px] text-slate-500 underline-offset-2 hover:underline"
+      >
+        Add a note for whoever picks this up next
+      </button>
+    );
+  }
+
+  return (
+    <div className="mt-3 space-y-2">
+      <Textarea
+        rows={2}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        placeholder="Store rang back, ready at 2:10. Used the second login."
+      />
+      <div className="flex items-center gap-2">
+        <Button
+          size="sm"
+          disabled={busy || note === saved}
+          onClick={() => { onSave(note); setOpen(false); }}
+        >
+          Save note
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => { setNote(saved); setOpen(false); }}>
+          Cancel
+        </Button>
+      </div>
     </div>
   );
 }
@@ -397,6 +478,12 @@ export default function Concierge() {
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
+  const setNote = useMutation({
+    mutationFn: ({ id, note }) => base44.entities.Concierge.setStaffNote(id, note),
+    onSuccess: () => { invalidate(); toast.success('Note saved'); },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
   const refundPart = useMutation({
     mutationFn: ({ id, amount, reason }) =>
       base44.entities.Concierge.refundPart(id, amount, reason),
@@ -416,6 +503,12 @@ export default function Concierge() {
   });
 
   const orders = data?.orders ?? [];
+  // Something landing on a queue that refreshes itself is easy to miss, so a
+  // new order both sounds and shows. The sound can be refused by the browser
+  // until somebody clicks; the banner is the half that always works.
+  const alert = useNewOrderAlert(
+    React.useMemo(() => (data?.orders ?? []).map((o) => o.id), [data?.orders]),
+  );
   const unclaimed = data?.unclaimed ?? [];
   const maxBoost = Number(data?.maxDispatchBoost ?? 50);
   const storeDelays = data?.storeDelays ?? [];
@@ -493,6 +586,26 @@ export default function Concierge() {
         ))}
       </div>
 
+      {alert.newCount > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-300 bg-emerald-50 p-3 dark:border-emerald-800 dark:bg-emerald-950/40">
+          <span className="relative flex h-3 w-3">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+            <span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-500" />
+          </span>
+          <span className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">
+            {alert.newCount} new order{alert.newCount === 1 ? '' : 's'} just came in
+          </span>
+          {alert.soundBlocked && (
+            <Button size="sm" variant="outline" onClick={alert.testSound}>
+              Turn the sound on
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" className="ml-auto" onClick={alert.acknowledge}>
+            Got it
+          </Button>
+        </div>
+      )}
+
       {/*
         Released and nobody took it. The shopping is bought and sitting on a
         shelf by now, so this is the most urgent thing on the screen: the
@@ -509,7 +622,12 @@ export default function Concierge() {
           </CardHeader>
           <CardContent className="space-y-3">
             {unclaimed.map((o) => (
-              <OrderCard key={o.id} order={o}>
+              <OrderCard
+                  key={o.id}
+                  order={o}
+                  noteBusy={setNote.isPending}
+                  onNote={(note) => setNote.mutate({ id: o.id, note })}
+                >
                 <div className="mb-3 rounded-lg bg-amber-50 p-3 text-xs dark:bg-amber-950/40">
                   <p>
                     Released {timeOnly(o.readyAt) || 'earlier'} to drivers in{' '}
@@ -555,7 +673,12 @@ export default function Concierge() {
           </CardHeader>
           <CardContent className="space-y-3">
             {storeDelays.map((o) => (
-              <OrderCard key={o.id} order={o}>
+              <OrderCard
+                  key={o.id}
+                  order={o}
+                  noteBusy={setNote.isPending}
+                  onNote={(note) => setNote.mutate({ id: o.id, note })}
+                >
                 <div className="rounded-lg bg-rose-50 p-3 text-xs dark:bg-rose-950/40">
                   <p className="font-semibold">
                     Reported {timeOnly(o.conciergeStoreDelayReportedAt) || 'just now'}
@@ -601,7 +724,12 @@ export default function Concierge() {
               </p>
             ) : (
               toBuy.map((o) => (
-                <OrderCard key={o.id} order={o}>
+                <OrderCard
+                  key={o.id}
+                  order={o}
+                  noteBusy={setNote.isPending}
+                  onNote={(note) => setNote.mutate({ id: o.id, note })}
+                >
                   <Button className="w-full" onClick={() => setOrdering(o)}>
                     I placed this order
                   </Button>
@@ -629,7 +757,12 @@ export default function Concierge() {
               </p>
             ) : (
               awaitingPrep.map((o) => (
-                <OrderCard key={o.id} order={o}>
+                <OrderCard
+                  key={o.id}
+                  order={o}
+                  noteBusy={setNote.isPending}
+                  onNote={(note) => setNote.mutate({ id: o.id, note })}
+                >
                   <div className="mb-3 rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-800">
                     <p>
                       <span className="text-slate-500">Confirmation</span>{' '}

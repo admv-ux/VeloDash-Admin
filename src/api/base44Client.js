@@ -462,6 +462,11 @@ export const base44 = {
         const response = await client.post(`/admin/concierge/orders/${id}/ordered`, data);
         return response.data;
       },
+      /** The desk's own note on an order. Never shown to the customer. */
+      async setStaffNote(id, note) {
+        const response = await client.post(`/admin/concierge/orders/${id}/note`, { note });
+        return response.data;
+      },
       /** The store was out of something: give back part of the money. */
       async refundPart(id, amount, reason) {
         const response = await client.post(`/admin/concierge/orders/${id}/refund-part`, {
