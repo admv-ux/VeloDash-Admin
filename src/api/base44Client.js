@@ -475,6 +475,19 @@ export const base44 = {
         const response = await client.post('/admin/concierge/import', payload);
         return response.data;
       },
+      /** The chains we can buy from, with their tier and pickup support. */
+      async chains() {
+        const response = await client.get('/admin/concierge/chains');
+        return response.data;
+      },
+      /**
+       * Create the storefront a catalogue imports into, one per chain per
+       * zip. Calling it twice returns the store that already exists.
+       */
+      async provisionStore(data) {
+        const response = await client.post('/admin/concierge/stores', data);
+        return response.data;
+      },
       /**
        * Standing Apify feeds. Each one carries the webhook URL to paste into
        * an actor's integrations tab, secret included, so it is shown once in

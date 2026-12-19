@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { base44, getErrorMessage } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
@@ -27,12 +27,21 @@ export default function CatalogueImport() {
   const [storeAddress, setStoreAddress] = useState('');
   const [priceBufferPercent, setPriceBufferPercent] = useState(7);
   const [currency, setCurrency] = useState('USD');
+  const [excludeRestricted, setExcludeRestricted] = useState(true);
   const [checked, setChecked] = useState(null);
 
-  const { data: merchants = [] } = useQuery({
+  const { data: allMerchants = [] } = useQuery({
     queryKey: ['merchants'],
     queryFn: () => base44.entities.Merchant.list(),
   });
+
+  // Only the storefronts we buy from. The merchants who sell through us run
+  // their own shelves and upload their own goods, so listing them here is an
+  // invitation to drop a Walmart catalogue onto somebody's restaurant.
+  const merchants = useMemo(
+    () => allMerchants.filter((m) => m.fulfillmentType === 'concierge_pickup'),
+    [allMerchants],
+  );
 
   // Any change to the file or the numbers invalidates the last check, so the
   // import button can never run against figures the operator did not see.
@@ -62,6 +71,7 @@ export default function CatalogueImport() {
       currency,
       rows,
       dryRun,
+      excludeRestricted,
     };
   };
 
@@ -126,7 +136,9 @@ export default function CatalogueImport() {
               }}
               className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm dark:border-slate-700 dark:bg-slate-900"
             >
-              <option value="">Choose a store</option>
+              <option value="">
+                {merchants.length ? 'Choose a store' : 'No concierge storefronts yet'}
+              </option>
               {merchants.map((m) => (
                 <option key={m.id} value={m.id}>{m.business_name}</option>
               ))}
@@ -177,6 +189,24 @@ export default function CatalogueImport() {
           />
         </div>
 
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={excludeRestricted}
+            onChange={(e) => edit(setExcludeRestricted)(e.target.checked)}
+          />
+          <span>
+            Skip alcohol, tobacco, lottery and anything needing a pharmacist or
+            an ID check
+            <span className="block text-xs text-slate-500">
+              A full CVS or Walmart export carries all of them. A driver cannot
+              collect them, so they are dropped before they reach the shelf.
+              Leave this on unless you know the file is already clean.
+            </span>
+          </span>
+        </label>
+
         {checked && (
           <div className="rounded-lg border p-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
@@ -185,7 +215,17 @@ export default function CatalogueImport() {
               </Badge>
               <Badge variant="secondary">{checked.updated} updated</Badge>
               {checked.skipped?.length > 0 && (
-                <Badge variant="destructive">{checked.skipped.length} unreadable</Badge>
+                <Badge variant="destructive">{checked.skipped.length} skipped</Badge>
+              )}
+              {checked.restrictedSkipped > 0 && (
+                <Badge className="bg-amber-500 hover:bg-amber-500">
+                  {checked.restrictedSkipped} restricted
+                </Badge>
+              )}
+              {checked.imagesIgnored > 0 && (
+                <Badge variant="secondary">
+                  {checked.imagesIgnored} without a usable image
+                </Badge>
               )}
               <span className="text-slate-500">at a {checked.priceBufferPercent}% buffer</span>
             </div>

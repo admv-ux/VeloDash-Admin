@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import CatalogueImport from '@/components/merchants/CatalogueImport';
+import ConciergeStores from '@/components/merchants/ConciergeStores';
 import CatalogueFeeds from '@/components/merchants/CatalogueFeeds';
 
 /**
@@ -381,6 +382,7 @@ export default function Concierge() {
         </Card>
       </div>
 
+      <ConciergeStores />
       <CatalogueImport />
 
       <CatalogueFeeds />
