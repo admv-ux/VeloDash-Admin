@@ -19,6 +19,7 @@ import { useNewOrderAlert } from '@/hooks/use-new-order-alert';
 import CatalogueImport from '@/components/merchants/CatalogueImport';
 import ConciergeStores from '@/components/merchants/ConciergeStores';
 import ConciergeAccounts from '@/components/merchants/ConciergeAccounts';
+import ConciergeLogos from '@/components/merchants/ConciergeLogos';
 import CatalogueFeeds from '@/components/merchants/CatalogueFeeds';
 
 /**
@@ -936,6 +937,7 @@ export default function Concierge() {
       </div>
 
       <ConciergeStores />
+      <ConciergeLogos />
       <ConciergeAccounts />
       <CatalogueImport />
 

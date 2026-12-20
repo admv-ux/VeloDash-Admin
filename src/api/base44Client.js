@@ -474,6 +474,19 @@ export const base44 = {
         });
         return response.data;
       },
+      /**
+       * A chain's mark. Saving it also carries it to that chain's shops, so
+       * there is no second step that somebody forgets.
+       */
+      async setChainLogo(slug, logoUrl) {
+        const response = await client.put(`/admin/concierge/chains/${slug}/logo`, { logoUrl });
+        return response.data;
+      },
+      /** One storefront's own sign, which beats its chain's. */
+      async setStoreLogo(id, logoUrl) {
+        const response = await client.put(`/admin/concierge/stores/${id}/logo`, { logoUrl });
+        return response.data;
+      },
       /** Stop a storefront offering windows, or let it start again. */
       async pauseStore(id, until, reason) {
         const response = await client.post(`/admin/concierge/stores/${id}/pause`, { until, reason });

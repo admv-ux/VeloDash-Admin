@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Store, MapPin, AlertTriangle } from 'lucide-react';
+import { Store, MapPin, AlertTriangle, Image as ImageIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 /**
@@ -52,6 +52,18 @@ function StoreList() {
     [merchants],
   );
 
+  const [logoFor, setLogoFor] = useState(null);
+
+  const setLogo = useMutation({
+    mutationFn: ({ id, logoUrl }) => base44.entities.Concierge.setStoreLogo(id, logoUrl),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['merchants'] });
+      setLogoFor(null);
+      toast.success(res.message);
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
   const pause = useMutation({
     mutationFn: ({ id, until, reason }) =>
       base44.entities.Concierge.pauseStore(id, until, reason),
@@ -77,6 +89,20 @@ function StoreList() {
             key={m.id}
             className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm"
           >
+            {/* The sign this shop shows in the app, and the stand-in on any
+                of its products with no picture of their own. */}
+            <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded border bg-slate-50">
+              {m.logoUrl ? (
+                <img
+                  src={m.logoUrl}
+                  alt=""
+                  className="h-full w-full object-contain"
+                  onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
+                />
+              ) : (
+                <ImageIcon className="h-4 w-4 text-slate-300" />
+              )}
+            </span>
             <span className="font-medium">{m.businessName}</span>
             {m.conciergeTier && (
               <span className={`rounded px-1.5 py-0.5 text-xs ${TIER_STYLE[m.conciergeTier] || 'bg-slate-100 text-slate-700'}`}>
@@ -92,6 +118,18 @@ function StoreList() {
               <span className="text-xs text-slate-500">Taking orders</span>
             )}
             <div className="ml-auto flex items-center gap-2">
+              {logoFor === m.id ? (
+                <LogoForm
+                  busy={setLogo.isPending}
+                  initial={m.logoUrl || ''}
+                  onCancel={() => setLogoFor(null)}
+                  onSave={(logoUrl) => setLogo.mutate({ id: m.id, logoUrl })}
+                />
+              ) : (
+                <Button size="sm" variant="ghost" onClick={() => setLogoFor(m.id)}>
+                  Logo
+                </Button>
+              )}
               {pausedNow(m) ? (
                 <Button
                   size="sm"
@@ -116,6 +154,32 @@ function StoreList() {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * One shop's own sign.
+ *
+ * Clearing it falls back to the chain's mark rather than to nothing: a
+ * storefront showing no sign at all is the thing this is here to fix.
+ */
+function LogoForm({ busy, initial, onCancel, onSave }) {
+  const [url, setUrl] = useState(initial);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Input
+        value={url}
+        onChange={(e) => setUrl(e.target.value)}
+        placeholder="https://.../this-branch.png"
+        className="max-w-[260px]"
+      />
+      <Button size="sm" disabled={busy} onClick={() => onSave(url.trim() || null)}>
+        Save
+      </Button>
+      <Button size="sm" variant="ghost" onClick={onCancel}>
+        Cancel
+      </Button>
     </div>
   );
 }
