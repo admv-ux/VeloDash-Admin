@@ -263,6 +263,15 @@ export default function ConciergeStores() {
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
+  const registerShelves = useMutation({
+    mutationFn: () => base44.entities.Concierge.registerShelves(),
+    onSuccess: (res) => {
+      toast.success(res.message);
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
   const unservable = chain?.pickupSupport === 'none';
   const canCreate = Boolean(chainSlug) && /^\d{5}$/.test(zip.trim()) && !unservable;
 
@@ -386,9 +395,27 @@ export default function ConciergeStores() {
           </div>
         )}
 
-        <Button onClick={() => create.mutate()} disabled={!canCreate || create.isPending}>
-          {create.isPending ? 'Creating...' : 'Create storefront'}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={() => create.mutate()} disabled={!canCreate || create.isPending}>
+            {create.isPending ? 'Creating...' : 'Create storefront'}
+          </Button>
+          {/* The grocery, food and pharmacy screens list by category TYPE,
+              and the type lives on the category row. Imports write those
+              rows now; catalogues brought in before that did not, and their
+              shelves are invisible on those screens until this runs. */}
+          <Button
+            variant="outline"
+            disabled={registerShelves.isPending}
+            onClick={() => registerShelves.mutate()}
+          >
+            {registerShelves.isPending ? 'Registering...' : 'Register imported shelves'}
+          </Button>
+        </div>
+        <p className="text-xs text-slate-500">
+          Press Register if an imported catalogue is missing from the
+          Grocery, Food or Pharmacy screen in the app. It reads the shelves
+          off the products themselves and is safe to press twice.
+        </p>
 
         <StoreList />
 

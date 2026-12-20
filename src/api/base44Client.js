@@ -475,6 +475,15 @@ export const base44 = {
         return response.data;
       },
       /**
+       * Make every already-imported shelf browsable. Catalogues brought in
+       * before imports registered their own left no category rows behind,
+       * so the grocery screen resolved to nothing. Safe to press twice.
+       */
+      async registerShelves() {
+        const response = await client.post('/admin/concierge/register-shelves');
+        return response.data;
+      },
+      /**
        * A chain's mark. Saving it also carries it to that chain's shops, so
        * there is no second step that somebody forgets.
        */
