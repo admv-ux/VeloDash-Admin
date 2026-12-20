@@ -109,6 +109,15 @@ function StoreList() {
                 {m.conciergeLeadMinutes} min
               </span>
             )}
+            {!m.conciergeChainSlug && (
+              // Production has one of these: a merchant flagged concierge by
+              // hand with no chain behind it. It is not a shop anyone can be
+              // sent to, and the app and the website both skip it, so say so
+              // here rather than leave it looking set up.
+              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">
+                No chain set, so shoppers never see it
+              </span>
+            )}
             {pausedNow(m) ? (
               <span className="rounded bg-rose-100 px-1.5 py-0.5 text-xs text-rose-800">
                 Paused until {new Date(m.conciergePausedUntil).toLocaleDateString()}
