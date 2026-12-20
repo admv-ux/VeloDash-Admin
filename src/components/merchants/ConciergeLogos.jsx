@@ -32,6 +32,10 @@ export default function ConciergeLogos() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState('');
   const [drafts, setDrafts] = useState({});
+  // A link that is a web page rather than a picture loads as nothing, which
+  // looks exactly like a chain with no mark at all. Several of the first
+  // marks saved were share links and landing pages, so say which.
+  const [broken, setBroken] = useState({});
 
   const { data, isLoading } = useQuery({
     queryKey: ['concierge-chains'],
@@ -105,19 +109,26 @@ export default function ConciergeLogos() {
 
             return (
               <div key={chain.slug} className="flex flex-wrap items-center gap-3 p-2">
-                <div className="h-10 w-10 shrink-0 overflow-hidden rounded border bg-slate-50">
+                <div className={`h-10 w-10 shrink-0 overflow-hidden rounded border ${broken[chain.slug] ? 'border-rose-300 bg-rose-50' : 'bg-slate-50'}`}>
                   {chain.logoUrl ? (
                     <img
                       src={chain.logoUrl}
                       alt=""
                       className="h-full w-full object-contain"
-                      onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
+                      onError={() => setBroken((b) => ({ ...b, [chain.slug]: true }))}
+                      onLoad={() => setBroken((b) => (b[chain.slug] ? { ...b, [chain.slug]: false } : b))}
                     />
                   ) : null}
                 </div>
                 <div className="min-w-[160px]">
                   <p className="text-sm font-medium">{chain.name}</p>
-                  <p className="text-xs text-slate-500">{TIER_LABEL[chain.tier] || chain.tier}</p>
+                  {broken[chain.slug] ? (
+                    <p className="text-xs font-medium text-rose-600">
+                      Not a picture, so nothing will show
+                    </p>
+                  ) : (
+                    <p className="text-xs text-slate-500">{TIER_LABEL[chain.tier] || chain.tier}</p>
+                  )}
                 </div>
                 <Input
                   className="flex-1 min-w-[220px]"

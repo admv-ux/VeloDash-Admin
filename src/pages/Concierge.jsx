@@ -20,6 +20,7 @@ import CatalogueImport from '@/components/merchants/CatalogueImport';
 import ConciergeStores from '@/components/merchants/ConciergeStores';
 import ConciergeAccounts from '@/components/merchants/ConciergeAccounts';
 import ConciergeLogos from '@/components/merchants/ConciergeLogos';
+import ConciergeServiceAreas from '@/components/merchants/ConciergeServiceAreas';
 import CatalogueFeeds from '@/components/merchants/CatalogueFeeds';
 
 /**
@@ -937,6 +938,7 @@ export default function Concierge() {
       </div>
 
       <ConciergeStores />
+      <ConciergeServiceAreas />
       <ConciergeLogos />
       <ConciergeAccounts />
       <CatalogueImport />

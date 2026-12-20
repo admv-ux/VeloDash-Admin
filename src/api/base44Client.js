@@ -491,6 +491,20 @@ export const base44 = {
         const response = await client.put(`/admin/concierge/chains/${slug}/logo`, { logoUrl });
         return response.data;
       },
+      /**
+       * The patches a driver works, which decide which shops a shopper is
+       * shown. Editable because the postal prefix is not a map: greater
+       * Orlando is 327xx and 328xx, and the two halves had no way to be
+       * named as one place.
+       */
+      async serviceAreas() {
+        const response = await client.get('/admin/concierge/service-areas');
+        return response.data;
+      },
+      async setServiceAreas(areas) {
+        const response = await client.put('/admin/concierge/service-areas', { areas });
+        return response.data;
+      },
       /** One storefront's own sign, which beats its chain's. */
       async setStoreLogo(id, logoUrl) {
         const response = await client.put(`/admin/concierge/stores/${id}/logo`, { logoUrl });

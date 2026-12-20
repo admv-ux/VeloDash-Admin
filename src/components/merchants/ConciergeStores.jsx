@@ -118,6 +118,17 @@ function StoreList() {
                 No chain set, so shoppers never see it
               </span>
             )}
+            {m.itemCount === 0 && (
+              // A storefront created and never stocked looks exactly like a
+              // broken one from the app: the shop appears on the rail and
+              // the shelf below it is bare. Say which it is.
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700">
+                No items yet
+              </span>
+            )}
+            {m.itemCount > 0 && (
+              <span className="text-xs text-slate-500">{m.itemCount} items</span>
+            )}
             {pausedNow(m) ? (
               <span className="rounded bg-rose-100 px-1.5 py-0.5 text-xs text-rose-800">
                 Paused until {new Date(m.conciergePausedUntil).toLocaleDateString()}
