@@ -1,5 +1,6 @@
 import React from 'react';
 import Layout from "./Layout.jsx";
+import PageErrorBoundary from "@/components/shared/PageErrorBoundary.jsx";
 import Analytics from "./Analytics";
 import AuditLogs from "./AuditLogs";
 import Dashboard from "./Dashboard";
@@ -74,7 +75,11 @@ function ProtectedLayout() {
 
     return (
         <Layout currentPageName={currentPage}>
-            <Outlet />
+            {/* A render error in one page used to blank the whole admin.
+                Now it stays inside the page and the menu survives. */}
+            <PageErrorBoundary pageKey={location.pathname}>
+                <Outlet />
+            </PageErrorBoundary>
         </Layout>
     );
 }

@@ -13,7 +13,26 @@ on:
   workflow_dispatch:
 
 jobs:
+  # A name that does not exist blanks the whole admin: React unmounts the
+  # tree when a render throws, so one bad identifier in one card leaves a
+  # white page with no menu on it. That shipped once, so it is a gate now.
+  #
+  # It is its own job because the deploy job copies its whole working
+  # directory to the VPS, and installing node_modules there would ship
+  # them too.
+  crashers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint:crashers
+
   deploy:
+    needs: crashers
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44, getErrorMessage } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
@@ -79,7 +79,7 @@ function StoreList() {
           >
             <span className="font-medium">{m.businessName}</span>
             {m.conciergeTier && (
-              <span className={`rounded px-1.5 py-0.5 text-xs ${TIER_BADGE[m.conciergeTier] || ''}`}>
+              <span className={`rounded px-1.5 py-0.5 text-xs ${TIER_STYLE[m.conciergeTier] || 'bg-slate-100 text-slate-700'}`}>
                 {m.conciergeLeadMinutes} min
               </span>
             )}
