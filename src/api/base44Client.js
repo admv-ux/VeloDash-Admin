@@ -505,6 +505,29 @@ export const base44 = {
         const response = await client.put('/admin/concierge/service-areas', { areas });
         return response.data;
       },
+      /**
+       * The picture library. One photo keyed by the item's own name, so a
+       * bunch of bananas looks the same in every branch that sells it.
+       */
+      async itemImages() {
+        const response = await client.get('/admin/concierge/item-images');
+        return response.data;
+      },
+      /** Save or clear one picture. chainSlug null means every chain. */
+      async setItemImage(chainSlug, item, url) {
+        const response = await client.put('/admin/concierge/item-images', {
+          chainSlug, item, url,
+        });
+        return response.data;
+      },
+      /**
+       * Fill in the items already on a shelf with nothing to show. Only
+       * touches blanks, so a photo somebody set by hand is never replaced.
+       */
+      async applyItemImages() {
+        const response = await client.post('/admin/concierge/apply-item-images');
+        return response.data;
+      },
       /** One storefront's own sign, which beats its chain's. */
       async setStoreLogo(id, logoUrl) {
         const response = await client.put(`/admin/concierge/stores/${id}/logo`, { logoUrl });
