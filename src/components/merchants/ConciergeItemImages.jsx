@@ -4,7 +4,7 @@ import { base44, getErrorMessage } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Image as ImageIcon, Search, Trash2, Wand2 } from 'lucide-react';
+import { Image as ImageIcon, Search, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 /**
@@ -28,6 +28,8 @@ export default function ConciergeItemImages() {
   const [chainSlug, setChainSlug] = useState(EVERY);
   const [item, setItem] = useState('');
   const [url, setUrl] = useState('');
+  const [harvestEverywhere, setHarvestEverywhere] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ['concierge-item-images'],
@@ -71,6 +73,54 @@ export default function ConciergeItemImages() {
     },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
+
+  /**
+   * The library starts empty, which is the reason it never gets used: there
+   * is nothing to spread until somebody types a few hundred URLs. A scrape
+   * does bring photos for some rows, so this reads those back in and turns
+   * one good import into every branch's pictures.
+   */
+  const harvest = useMutation({
+    mutationFn: (everyChain) => base44.entities.Concierge.harvestItemImages(everyChain),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['concierge-item-images'] });
+      if (res.learned) toast.success(res.message);
+      else toast.info(res.message);
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  /**
+   * Take the picture itself rather than a link to a page showing it.
+   *
+   * Every bad entry so far has been the same mistake: a share link or a
+   * brand page pasted where a .jpg was wanted, which saves fine and then
+   * shows nothing. A file picker cannot make that mistake, and the copy we
+   * keep cannot rot when somebody else's page moves.
+   */
+  const pickFile = async (file) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      return toast.error('That is not an image file.');
+    }
+    setUploading(true);
+    try {
+      const res = await base44.entities.Upload.uploadFile(file, 'products');
+      const uploaded = res?.url || res?.data?.url;
+      if (!uploaded) throw new Error('The upload came back with no address.');
+      setUrl(uploaded);
+      if (!item.trim()) {
+        // The file name is usually the item name, which saves typing it
+        // twice. Still editable before saving.
+        setItem(file.name.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ').trim());
+      }
+      toast.success('Picture uploaded. Check the name, then add it.');
+    } catch (e) {
+      toast.error(getErrorMessage(e));
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const add = () => {
     const name = item.trim();
@@ -130,7 +180,21 @@ export default function ConciergeItemImages() {
             value={url}
             onChange={(e) => setUrl(e.target.value)}
           />
-          <Button size="sm" disabled={save.isPending} onClick={add}>
+          <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 px-3 text-sm font-medium hover:bg-slate-50">
+            <Upload className="h-4 w-4" />
+            {uploading ? 'Uploading...' : 'Upload'}
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              disabled={uploading}
+              onChange={(e) => {
+                pickFile(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          <Button size="sm" disabled={save.isPending || uploading} onClick={add}>
             {save.isPending ? 'Saving...' : 'Add picture'}
           </Button>
         </div>
@@ -145,6 +209,23 @@ export default function ConciergeItemImages() {
               onChange={(e) => setFilter(e.target.value)}
             />
           </div>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={harvest.isPending}
+            onClick={() => harvest.mutate(harvestEverywhere)}
+          >
+            <Sparkles className="mr-2 h-4 w-4" />
+            {harvest.isPending ? 'Reading shelves...' : 'Learn from the shelves'}
+          </Button>
+          <label className="flex items-center gap-1.5 text-xs text-slate-600">
+            <input
+              type="checkbox"
+              checked={harvestEverywhere}
+              onChange={(e) => setHarvestEverywhere(e.target.checked)}
+            />
+            file under every chain
+          </label>
           <Button
             variant="outline"
             size="sm"
@@ -163,8 +244,10 @@ export default function ConciergeItemImages() {
 
         {!isLoading && items.length === 0 && (
           <p className="text-sm text-slate-500">
-            Nothing here yet. Until a picture is added, an import with no photo
-            of its own leaves the item blank.
+            Nothing here yet. Press <strong>Learn from the shelves</strong> to
+            read in the pictures imports already brought, or add one by hand
+            above. Until a picture is in here, an import with no photo of its
+            own leaves the item blank.
           </p>
         )}
 

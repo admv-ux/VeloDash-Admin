@@ -12,12 +12,13 @@ import {
 } from '@/components/ui/dialog';
 import {
   ShoppingBag, Truck, Clock, MapPin, Phone, RefreshCw, CheckCircle2, Mail, Copy,
-  AlertTriangle, TrendingUp, Snowflake, StickyNote, ShieldCheck, KeyRound, Car,
+  AlertTriangle, TrendingUp, Snowflake, StickyNote, ShieldCheck, KeyRound, Car, Pencil,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNewOrderAlert } from '@/hooks/use-new-order-alert';
 import CatalogueImport from '@/components/merchants/CatalogueImport';
 import ConciergeStores from '@/components/merchants/ConciergeStores';
+import ConciergeOrders from '@/components/merchants/ConciergeOrders';
 import ConciergeAccounts from '@/components/merchants/ConciergeAccounts';
 import ConciergeLogos from '@/components/merchants/ConciergeLogos';
 import ConciergeServiceAreas from '@/components/merchants/ConciergeServiceAreas';
@@ -459,6 +460,7 @@ function BoostField({ order, maxBoost, busy, onBoost }) {
 export default function Concierge() {
   const queryClient = useQueryClient();
   const [ordering, setOrdering] = useState(null);
+  const [editingDetails, setEditingDetails] = useState(null);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['concierge-queue'],
@@ -473,6 +475,17 @@ export default function Concierge() {
   const markOrdered = useMutation({
     mutationFn: ({ id, ...payload }) => base44.entities.Concierge.markOrdered(id, payload),
     onSuccess: () => { setOrdering(null); invalidate(); toast.success('Pickup details saved'); },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  const updateDetails = useMutation({
+    mutationFn: ({ id, ...payload }) => base44.entities.Concierge.updatePickupDetails(id, payload),
+    onSuccess: () => {
+      setEditingDetails(null);
+      invalidate();
+      queryClient.invalidateQueries({ queryKey: ['concierge-orders'] });
+      toast.success('Pickup details updated');
+    },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
 
@@ -916,6 +929,14 @@ export default function Concierge() {
                           <CheckCircle2 className="mr-1.5 h-4 w-4" />
                           Order ready for pickup
                         </Button>
+                        <Button
+                          variant="outline"
+                          className="mt-2 w-full"
+                          onClick={() => setEditingDetails(o)}
+                        >
+                          <Pencil className="mr-1.5 h-4 w-4" />
+                          Change the pickup details
+                        </Button>
                         <RefundPartField
                           order={o}
                           busy={refundPart.isPending}
@@ -938,6 +959,12 @@ export default function Concierge() {
         </Card>
       </div>
 
+      <ConciergeOrders
+        onEditDetails={setEditingDetails}
+        onRelease={(id) => markReady.mutate(id)}
+        releasing={markReady.isPending}
+      />
+
       <ConciergeStores />
       <ConciergeServiceAreas />
       <ConciergeLogos />
@@ -952,6 +979,14 @@ export default function Concierge() {
         busy={markOrdered.isPending}
         onClose={() => setOrdering(null)}
         onSubmit={(values) => markOrdered.mutate({ id: ordering.id, ...values })}
+      />
+
+      <PickupDetailsDialog
+        order={editingDetails}
+        mode="edit"
+        busy={updateDetails.isPending}
+        onClose={() => setEditingDetails(null)}
+        onSubmit={(values) => updateDetails.mutate({ id: editingDetails.id, ...values })}
       />
     </div>
   );
@@ -1036,25 +1071,36 @@ function LoginToUse({ account, busy, onUsed }) {
   );
 }
 
-function PickupDetailsDialog({ order, busy, onClose, onSubmit }) {
+function PickupDetailsDialog({ order, busy, mode = 'place', onClose, onSubmit }) {
   const [form, setForm] = useState({});
+  const editing = mode === 'edit';
 
   // Seeded each time it opens, so reopening on another order never shows the
-  // previous one's confirmation number.
+  // previous one's confirmation number. Placing starts blank because those
+  // facts do not exist yet; correcting starts from what is on the order,
+  // because retyping four right fields to fix one wrong one is how the
+  // other three get broken.
   React.useEffect(() => {
     if (order) {
+      const ready = order.conciergeEstimatedReadyAt
+        ? new Date(order.conciergeEstimatedReadyAt)
+        : null;
       setForm({
-        confirmationCode: '',
-        pickupName: '',
+        confirmationCode: editing ? order.conciergeConfirmationCode || '' : '',
+        pickupName: editing ? order.conciergePickupName || '' : '',
         handoffType: order.conciergeHandoffType || '',
-        pickupInstructions: '',
+        pickupInstructions: editing ? order.conciergePickupInstructions || '' : '',
         storeZipCode: order.storeZipCode || '',
         storeAddress: order.storeAddress || '',
-        storeTotalPaid: '',
-        readyTime: '',
+        storeTotalPaid: editing && order.conciergeStoreTotalPaid != null
+          ? String(order.conciergeStoreTotalPaid)
+          : '',
+        readyTime: editing && ready
+          ? `${String(ready.getHours()).padStart(2, '0')}:${String(ready.getMinutes()).padStart(2, '0')}`
+          : '',
       });
     }
-  }, [order]);
+  }, [order, editing]);
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
 
@@ -1092,12 +1138,15 @@ function PickupDetailsDialog({ order, busy, onClose, onSubmit }) {
     <Dialog open={!!order} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Pickup details for {order?.orderNumber}</DialogTitle>
+          <DialogTitle>
+            {editing ? 'Correct the pickup details' : 'Pickup details'} for {order?.orderNumber}
+          </DialogTitle>
         </DialogHeader>
 
         <p className="text-sm text-slate-500">
-          Enter what the store gave you when you placed the order. The driver reads
-          these at the counter, so a typo here sends them away empty handed.
+          {editing
+            ? 'Change what the driver will be told. The order stays where it is; only these facts move.'
+            : 'Enter what the store gave you when you placed the order. The driver reads these at the counter, so a typo here sends them away empty handed.'}
         </p>
 
         <div className="space-y-4">
@@ -1192,7 +1241,7 @@ function PickupDetailsDialog({ order, busy, onClose, onSubmit }) {
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={submit} disabled={busy}>
-            {busy ? 'Saving...' : 'Save and wait for the store'}
+            {busy ? 'Saving...' : editing ? 'Save the correction' : 'Save and wait for the store'}
           </Button>
         </DialogFooter>
       </DialogContent>

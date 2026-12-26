@@ -462,6 +462,23 @@ export const base44 = {
         const response = await client.post(`/admin/concierge/orders/${id}/ordered`, data);
         return response.data;
       },
+      /**
+       * Correct the pickup facts after the order was placed. Same fields,
+       * no status change: a mistyped confirmation number sends a driver away
+       * with nothing, and the only other repair was a database write.
+       */
+      async updatePickupDetails(id, data) {
+        const response = await client.patch(`/admin/concierge/orders/${id}/details`, data);
+        return response.data;
+      },
+      /**
+       * Concierge orders in any state. The two queue columns only hold the
+       * two the desk acts on, so everything released vanishes off the screen.
+       */
+      async orders(params) {
+        const response = await client.get('/admin/concierge/orders', { params });
+        return response.data;
+      },
       /** The desk's own note on an order. Never shown to the customer. */
       async setStaffNote(id, note) {
         const response = await client.post(`/admin/concierge/orders/${id}/note`, { note });
@@ -517,6 +534,16 @@ export const base44 = {
       async setItemImage(chainSlug, item, url) {
         const response = await client.put('/admin/concierge/item-images', {
           chainSlug, item, url,
+        });
+        return response.data;
+      },
+      /**
+       * Read the pictures already on the shelves into the library. Pass true
+       * to file them under every chain rather than the one they came from.
+       */
+      async harvestItemImages(everyChain) {
+        const response = await client.post('/admin/concierge/harvest-item-images', {
+          everyChain: !!everyChain,
         });
         return response.data;
       },
