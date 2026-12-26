@@ -87,15 +87,32 @@ jobs:
 
             echo "-- RECREATING CONTAINER --"
             docker rm -f velo-frontend || true
-            docker run -d -p 8080:80 --name velo-frontend --restart=always velo-frontend:latest
+            # 127.0.0.1, not every interface. nginx reaches this over loopback
+            # and serves it as https://admin.velocouriersvc.com with a real
+            # certificate; a bare -p 8080:80 additionally published the same
+            # dashboard, login form and all, as plain http on the node's public
+            # address. ufw denies 8080, but Docker writes its own rules ahead of
+            # ufw, so the deny never applied and the port answered 200 from the
+            # open internet. Keep the host part of this binding.
+            docker run -d -p 127.0.0.1:8080:80 --name velo-frontend --restart=always velo-frontend:latest
 
             echo "-- HEALTH CHECK --"
             sleep 4
-            if [ -n "$(docker ps --filter name=velo-frontend --filter status=running -q)" ]; then
-              echo "OK: velo-frontend is running on :8080"
-            else
+            if [ -z "$(docker ps --filter name=velo-frontend --filter status=running -q)" ]; then
               echo "ERROR: container not running - recent logs:"; docker logs velo-frontend --tail=40 || true; exit 1
             fi
+            if ! curl -fsS -o /dev/null --max-time 10 http://127.0.0.1:8080/; then
+              echo "ERROR: container is up but not serving on loopback"; docker logs velo-frontend --tail=40 || true; exit 1
+            fi
+            echo "OK: velo-frontend is serving on 127.0.0.1:8080"
+
+            echo "-- CHECKING THE PORT IS NOT PUBLIC --"
+            # Fails the deploy if anything ever republishes this on 0.0.0.0.
+            if docker port velo-frontend 80 | grep -vE '^(127\.0\.0\.1|\[::1\]):' | grep -q .; then
+              echo "ERROR: velo-frontend is published beyond loopback:"; docker port velo-frontend 80; exit 1
+            fi
+            echo "OK: bound to loopback only"
+
 
             echo "-- PRUNING OLD IMAGES --"
             docker image prune -f >/dev/null 2>&1 || true
