@@ -117,6 +117,27 @@ export default function CatalogueImport() {
     setRaw(await file.text());
   };
 
+  /**
+   * A starter sheet with the right headers.
+   *
+   * The columns are the whole trick, and the fastest way to get them wrong
+   * is to guess them. Two example rows so the price and image formats are
+   * obvious rather than described.
+   */
+  const downloadTemplate = () => {
+    const csv = [
+      'id,name,price,description,image,category,stock',
+      '1001,"Bananas, each",0.29,"Sold by the piece",https://example.com/bananas.jpg,Produce,100',
+      '1002,"Whole Milk, Gallon",3.99,,,Dairy,40',
+    ].join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'velodash-shelf-template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const busy = check.isPending || importRun.isPending;
 
   return (
@@ -227,6 +248,19 @@ export default function CatalogueImport() {
             so does a Google Sheet published as CSV, which is the quickest way
             to build a menu by hand. A link here is used instead of the box
             below.
+          </p>
+          <p className="text-xs text-slate-500">
+            Columns a sheet needs: <code>id, name, price</code>. Optional:{' '}
+            <code>description, image, category, stock</code>. In Sheets use
+            File &rarr; Share &rarr; Publish to web, pick the tab, choose CSV,
+            and paste that link here.{' '}
+            <button
+              type="button"
+              className="font-medium text-slate-900 underline underline-offset-2"
+              onClick={downloadTemplate}
+            >
+              Download a template
+            </button>
           </p>
         </div>
 
