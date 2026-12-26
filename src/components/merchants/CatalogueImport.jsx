@@ -322,6 +322,25 @@ export default function CatalogueImport() {
               </span>
             </div>
 
+            {checked.imagesIgnoredSample?.length > 0 && (
+              <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs">
+                <p className="font-medium text-amber-900">
+                  These links were in the image field and are not pictures
+                </p>
+                <p className="mt-1 text-amber-800">
+                  We asked each server and none of them served an image. A product
+                  page in an image field is the usual cause. Fix them in the feed, or
+                  add the picture by name under Item pictures and every branch of the
+                  chain gets it.
+                </p>
+                <ul className="mt-2 space-y-1 font-mono text-[11px] text-amber-900">
+                  {checked.imagesIgnoredSample.map((url, i) => (
+                    <li key={i} className="truncate" title={url}>{url}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {checked.sample?.length > 0 && (
               <table className="mt-3 w-full text-xs">
                 <thead className="text-slate-500">
