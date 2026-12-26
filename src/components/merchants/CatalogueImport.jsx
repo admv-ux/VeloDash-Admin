@@ -51,6 +51,7 @@ export default function CatalogueImport() {
   // Any change to the file or the numbers invalidates the last check, so the
   // import button can never run against figures the operator did not see.
   const edit = (setter) => (value) => { setChecked(null); setter(value); };
+  const [sourceUrl, setSourceUrl] = useState('');
 
   const buildPayload = (dryRun) => {
     if (!merchantId) {
@@ -61,12 +62,15 @@ export default function CatalogueImport() {
       toast.error('The store zip decides which drivers see its orders');
       return null;
     }
+    const link = sourceUrl.trim();
     let rows;
-    try {
-      rows = JSON.parse(raw);
-    } catch (e) {
-      toast.error(`That is not valid JSON: ${e.message}`);
-      return null;
+    if (!link) {
+      try {
+        rows = JSON.parse(raw);
+      } catch (e) {
+        toast.error(`That is not valid JSON: ${e.message}`);
+        return null;
+      }
     }
     return {
       merchantId,
@@ -75,7 +79,9 @@ export default function CatalogueImport() {
       priceBufferPercent: Number(priceBufferPercent),
       aggregatorDiscountPercent: fromAggregator ? Number(aggregatorDiscountPercent) : 0,
       currency,
-      rows,
+      // A link and a paste are the same rows by different routes, so only
+      // one of them is ever sent. The link wins when both are filled in.
+      ...(link ? { sourceUrl: link } : { rows }),
       dryRun,
       excludeRestricted,
     };
@@ -95,6 +101,7 @@ export default function CatalogueImport() {
         (res.skipped?.length ? `, ${res.skipped.length} skipped` : ''),
       );
       setRaw('');
+      setSourceUrl('');
       setChecked(null);
     },
     onError: (e) => toast.error(getErrorMessage(e)),
@@ -207,7 +214,24 @@ export default function CatalogueImport() {
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="imp-file">Apify export</Label>
+          <Label htmlFor="imp-url">Import from a link</Label>
+          <Input
+            id="imp-url"
+            value={sourceUrl}
+            placeholder="https://console.apify.com/storage/datasets/... or a published sheet's CSV link"
+            onChange={(e) => edit(setSourceUrl)(e.target.value)}
+          />
+          <p className="text-xs text-slate-500">
+            We fetch it ourselves, so no API token is needed as long as the
+            dataset or sheet is public. An Apify dataset page works as pasted;
+            so does a Google Sheet published as CSV, which is the quickest way
+            to build a menu by hand. A link here is used instead of the box
+            below.
+          </p>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="imp-file">Or paste an export</Label>
           <Input id="imp-file" type="file" accept="application/json,.json" onChange={onFile} />
           <Textarea
             rows={6}
@@ -319,7 +343,7 @@ export default function CatalogueImport() {
         <div className="flex flex-wrap justify-end gap-2">
           <Button
             variant="outline"
-            disabled={busy || !raw.trim()}
+            disabled={busy || (!raw.trim() && !sourceUrl.trim())}
             onClick={() => {
               const payload = buildPayload(true);
               if (payload) check.mutate(payload);
